@@ -2,11 +2,13 @@
 import christmas from './christmas.js';
 import spring from './spring.js';
 import newyear from './newyear.js';
+import birthday from './birthday.js';
 
 export const FESTIVALS = [
   { id: 'christmas', name: '圣诞节' },
   { id: 'spring', name: '春节' },
   { id: 'newyear', name: '元旦' },
+  { id: 'birthday', name: '生日' },
 ];
 
-export const TEMPLATES = [...christmas, ...spring, ...newyear];
+export const TEMPLATES = [...christmas, ...spring, ...newyear, ...birthday];

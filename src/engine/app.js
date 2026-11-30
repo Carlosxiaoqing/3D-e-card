@@ -13,13 +13,14 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- 配置：默认值 < window.CARD_CONFIG < 链接参数 ----------
 const params = new URLSearchParams(location.search);
-const CONFIG = Object.assign({ to: '亲爱的你', from: '一个惦记你的人', message: '', photos: [], template: '', editable: false, ctaUrl: '', shareUrl: '' }, window.CARD_CONFIG || {});
+// editable：预览版（换模板、改内容、海报）；sender：发件人页（只能生成海报）；autoplay：载入后自动拆开（工作台里的预览）
+const CONFIG = Object.assign({ to: '亲爱的你', from: '一个惦记你的人', message: '', photos: [], template: '', editable: false, sender: false, autoplay: false, ctaUrl: '', shareUrl: '', shareTitle: '' }, window.CARD_CONFIG || {});
 ['to', 'from', 'message'].forEach((k) => params.get(k) && (CONFIG[k] = params.get(k)));
 if (params.get('photos')) CONFIG.photos = params.get('photos').split(',').filter(Boolean);
 else if (params.get('photo')) CONFIG.photos = [params.get('photo')];
 CONFIG.photos = CONFIG.photos.slice(0, MAX_PHOTOS);
 const hashId = location.hash.replace('#', '');
-let tplId = [params.get('t'), hashId, CONFIG.template].find((id) => id && TEMPLATES.some((t) => t.id === id)) || TEMPLATES[0].id;
+let tplId = [CONFIG.template, params.get('t'), hashId].find((id) => id && TEMPLATES.some((t) => t.id === id)) || TEMPLATES[0].id;
 let messageEdited = !!CONFIG.message;
 
 // ---------- 舞台和共用部件 ----------
@@ -65,7 +66,7 @@ function applyPalette() {
   s.setProperty('--berry', p.accent2);
   s.setProperty('--line', p.line || hexA(p.accent, 0.45));
   s.setProperty('--night-glass', p.glass || hexA(p.night, 0.8));
-  document.title = tpl.name;
+  document.title = CONFIG.shareTitle || tpl.name;
 }
 function hexA(hex, a) {
   const n = parseInt(hex.replace('#', ''), 16);
@@ -244,9 +245,9 @@ function toast(msg) {
 }
 
 // ---------- 发件人功能（预览版 / 定制工具）：改内容、换模板、生成海报 ----------
-if (CONFIG.editable) {
+if (CONFIG.editable || CONFIG.sender) {
   document.body.classList.add('is-editable');
-  ['edit', 'pick', 'poster'].forEach((id) => ($(id).hidden = false));
+  (CONFIG.editable ? ['edit', 'pick', 'poster'] : ['poster']).forEach((id) => ($(id).hidden = false));
 
   // 改内容
   const panel = $('editor');
@@ -400,6 +401,7 @@ function readAsSmallDataURL(file) {
 loadTemplate(tplId).then(() => {
   frame();
   document.body.classList.add('is-ready');
+  if (CONFIG.autoplay) setTimeout(open, 600);
 });
 
 // 方便截图和自动测试

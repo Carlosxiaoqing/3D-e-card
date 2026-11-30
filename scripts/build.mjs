@@ -2,6 +2,8 @@
 // 直接上传到腾讯云 COS 等静态托管即可访问。
 //   dist/index.html    正式版：给收卡人打开的链接（?t=模板&to=&from=&message=&photos=）
 //   dist/preview.html  预览版：可以换模板、改内容、多张照片、生成礼物海报
+//   dist/card.html     定制服务用的贺卡页：服务器把这张卡的配置填进 <!-- CARD_CONFIG --> 再返回
+//   dist/templates.json 模板清单（给定制服务和 AI 用）
 import { build } from 'esbuild';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -42,4 +44,16 @@ await writeFile(join(out, 'index.html'), full);
 await writeFile(join(out, 'preview.html'), page({ editable: true }));
 // 本地调试用的完整预览版
 await writeFile(join(out, 'preview-full.html'), full.replace(page(null), () => page({ editable: true })));
+await writeFile(join(out, 'card.html'), full.replace(page(null), () => page(null).replace('<!-- BUNDLE -->', '') ).replace('<script>', '<!-- CARD_CONFIG --><script>'));
+
+// 模板清单：在 Node 里打包执行一次模板文件，只取纯数据字段
+const meta = await build({
+  stdin: { contents: "import { TEMPLATES, FESTIVALS } from './src/templates/index.js'; export default { festivals: FESTIVALS, templates: TEMPLATES.map((t) => ({ id: t.id, festival: t.festival, name: t.name, blurb: t.blurb, defaultMessage: t.texts.defaultMessage, giftWord: t.texts.giftWord })) };", resolveDir: root },
+  bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+});
+const metaPath = join(out, '.meta.mjs');
+await writeFile(metaPath, meta.outputFiles[0].text);
+const { default: data } = await import(metaPath + '?' + Date.now());
+await writeFile(join(out, 'templates.json'), JSON.stringify(data, null, 2));
+console.log(`templates: ${data.templates.length}`);
 console.log(`index.html ${(full.length / 1024).toFixed(0)} KB`);

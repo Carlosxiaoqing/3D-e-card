@@ -71,10 +71,14 @@ export function createPhotoDisplay(parent, clipMaterial) {
   const group = new THREE.Group();
   const pivot = new THREE.Group(); // 翻页时绕 y 轴转
   group.add(pivot);
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.6 });
   const card = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.9), mat);
   card.castShadow = true;
   pivot.add(card);
+  // 背面是一张素色相纸，从后面看不会出现镜像照片
+  const back = new THREE.Mesh(card.geometry, new THREE.MeshStandardMaterial({ color: 0xf3ede2, roughness: 0.85 }));
+  back.rotation.y = Math.PI;
+  pivot.add(back);
   const clip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.05), clipMaterial);
   clip.position.y = 0.95;
   group.add(clip);

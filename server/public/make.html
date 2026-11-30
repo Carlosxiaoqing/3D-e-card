@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>3D 贺卡定制工作台</title>
+<style>
+  /* 布局：左侧表单，右侧手机预览；窄屏上下排列 */
+  :root {
+    --bg: #f6f1ea; --panel: #fffdf9; --ink: #2a1d16; --ink-2: #6f5d50; --line: #e6dccf;
+    --accent: #b3122b; --accent-ink: #fff; --gold: #c99a3a; --ok: #2f7d4f; --warn: #a1561c;
+    --serif: "Noto Serif SC", "Songti SC", "STSong", serif;
+    --ui: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17110e; --panel: #211915; --ink: #f3e9dd; --ink-2: #bba997; --line: #3a2e26; --accent: #e0455d; --gold: #e2b85c; --ok: #6cc58f; --warn: #e5a46a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 var(--ui); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px max(16px, env(safe-area-inset-right, 0px)) 64px max(16px, env(safe-area-inset-left, 0px)); }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+  h1 { font: 700 24px/1.3 var(--serif); margin: 0; letter-spacing: 0.04em; }
+  h1 small { font: 13px var(--ui); color: var(--ink-2); margin-left: 8px; letter-spacing: 0; }
+  h2 { font: 700 17px/1.4 var(--serif); margin: 0 0 12px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .stack { display: grid; gap: 14px; }
+  label { display: grid; gap: 6px; font-size: 13px; color: var(--ink-2); }
+  input[type=text], input[type=password], textarea, select {
+    font: 15px/1.5 var(--ui); color: var(--ink); background: transparent; width: 100%;
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+  }
+  textarea { resize: vertical; min-height: 84px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .row > label { flex: 1 1 140px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 999px; padding: 8px 14px; font: 14px var(--ui); cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+  .btn { border: 0; border-radius: 999px; padding: 12px 22px; font: 600 15px var(--ui); cursor: pointer; background: var(--accent); color: var(--accent-ink); }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+  .btn:disabled { opacity: 0.5; cursor: progress; }
+  .muted { color: var(--ink-2); font-size: 13px; }
+  .notice { font-size: 13px; color: var(--warn); }
+  .ok { color: var(--ok); }
+  .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
+  .thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+  .msg-list { display: grid; gap: 8px; }
+  .msg { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; white-space: pre-line; font-family: var(--serif); }
+  .msg input { margin-top: 5px; }
+  .msg:has(input:checked) { border-color: var(--accent); }
+  .tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .tpl { text-align: left; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 12px; padding: 10px 12px; cursor: pointer; font: 14px var(--ui); display: grid; gap: 2px; }
+  .tpl b { font-family: var(--serif); }
+  .tpl span { font-size: 12px; color: var(--ink-2); line-height: 1.4; }
+  .tpl[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .phone { position: sticky; top: 16px; display: grid; gap: 10px; }
+  .phone iframe { width: 100%; aspect-ratio: 9 / 16; border: 0; border-radius: 22px; background: #0a1430; box-shadow: 0 12px 40px rgba(40, 20, 10, 0.18); }
+  .phone .empty { aspect-ratio: 9 / 16; border-radius: 22px; border: 1px dashed var(--line); display: grid; place-items: center; text-align: center; padding: 24px; color: var(--ink-2); }
+  .link-box { display: grid; gap: 6px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .link-box code { font: 13px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; user-select: all; }
+  .codes { font: 14px/1.8 ui-monospace, Menlo, monospace; white-space: pre-wrap; user-select: all; border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; }
+  details summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  .table-wrap { overflow-x: auto; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>3D 贺卡定制工作台<small>上传照片、说说想要的感觉，生成一张专属贺卡</small></h1>
+    <button id="logout" class="btn ghost" type="button" hidden>退出</button>
+  </header>
+
+  <!-- 0. 进入：兑换码或管理员口令 -->
+  <section id="gate" class="panel stack" style="max-width:460px">
+    <h2>输入兑换码</h2>
+    <p class="muted">在小红书下单后，会收到一个 8 位兑换码。</p>
+    <form id="gate-form" class="stack">
+      <label for="code">兑换码<input id="code" type="text" autocomplete="off" placeholder="例如 7KQ2MXPA"></label>
+      <label for="admin" id="admin-label" hidden>管理员口令<input id="admin" type="password" autocomplete="current-password"></label>
+      <div class="row">
+        <button class="btn" type="submit">开始制作</button>
+        <button id="as-admin" class="btn ghost" type="button">我是店主</button>
+      </div>
+      <p id="gate-msg" class="notice" role="status"></p>
+    </form>
+  </section>
+
+  <div id="work" class="grid" hidden>
+    <div class="stack">
+      <!-- 1. 填写 -->
+      <form id="step1" class="panel stack">
+        <h2>1. 说说这张贺卡</h2>
+        <div class="stack">
+          <span class="muted">场景</span>
+          <div id="festivals" class="chips" role="group" aria-label="场景"></div>
+        </div>
+        <div class="row">
+          <label for="to">送给谁<input id="to" type="text" maxlength="16" placeholder="例如 妈妈" required></label>
+          <label for="from">署名<input id="from" type="text" maxlength="16" placeholder="例如 小红" required></label>
+        </div>
+        <label for="desc">想要什么样的感觉？
+          <textarea id="desc" maxlength="300" placeholder="例如：送给我妈，她喜欢花，今年是她第一次一个人在外地过年，想让她觉得很温暖。"></textarea>
+        </label>
+        <label for="photos">照片（最多 9 张）<input id="photos" type="file" accept="image/*" multiple></label>
+        <div id="thumbs" class="thumbs"></div>
+        <div class="row">
+          <button id="gen" class="btn" type="submit">生成贺卡</button>
+          <span id="gen-msg" class="muted" role="status"></span>
+        </div>
+      </form>
+
+      <!-- 2. 调整 -->
+      <section id="step2" class="panel stack" hidden>
+        <h2>2. 挑模板和祝福语</h2>
+        <div class="stack">
+          <span class="muted">模板（已按描述推荐）</span>
+          <div id="tpls" class="tpl-grid"></div>
+          <details><summary>看看其他场景的模板</summary><div id="tpls-more" class="tpl-grid" style="margin-top:8px"></div></details>
+        </div>
+        <div class="stack">
+          <div class="row" style="justify-content:space-between"><span class="muted">祝福语</span><button id="rewrite" class="btn ghost" type="button">换一批</button></div>
+          <div id="msgs" class="msg-list" role="radiogroup" aria-label="祝福语"></div>
+          <label for="msg-edit">也可以直接改<textarea id="msg-edit" maxlength="120"></textarea></label>
+        </div>
+        <div class="row">
+          <button id="save" class="btn ghost" type="button">保存修改并预览</button>
+          <button id="publish" class="btn" type="button">确认生成正式贺卡</button>
+          <span id="pub-msg" class="muted" role="status"></span>
+        </div>
+      </section>
+
+      <!-- 3. 完成 -->
+      <section id="step3" class="panel stack" hidden>
+        <h2>3. 做好了</h2>
+        <div class="link-box">
+          <b>收卡链接</b><span class="muted">发给收卡人。礼物海报上的二维码也指向这里。</span>
+          <code id="link-card"></code>
+          <div class="row"><button class="btn ghost copy" data-for="link-card" type="button">复制链接</button></div>
+        </div>
+        <div class="link-box">
+          <b>发件人页</b><span class="muted">自己留着。打开后点"生成礼物海报"，长按保存海报发出去。</span>
+          <code id="link-sender"></code>
+          <div class="row">
+            <button class="btn ghost copy" data-for="link-sender" type="button">复制链接</button>
+            <a id="open-sender" class="btn" target="_blank" rel="noopener">打开并生成海报</a>
+          </div>
+        </div>
+        <button id="again" class="btn ghost" type="button">再做一张</button>
+      </section>
+
+      <!-- 店主后台 -->
+      <section id="admin-panel" class="panel stack" hidden>
+        <h2>店主后台</h2>
+        <form id="codes-form" class="row">
+          <label for="code-count" style="flex:0 0 110px">生成数量<input id="code-count" type="text" inputmode="numeric" value="10"></label>
+          <label for="code-note">备注（可选）<input id="code-note" type="text" maxlength="40" placeholder="例如 小红书 12 月第一批"></label>
+          <button class="btn ghost" type="submit">生成兑换码</button>
+        </form>
+        <div id="codes-out" class="codes" hidden></div>
+        <details id="recent"><summary>最近做的贺卡</summary><div class="table-wrap"><table><thead><tr><th>时间</th><th>送给</th><th>模板</th><th>状态</th><th>链接</th></tr></thead><tbody id="recent-body"></tbody></table></div></details>
+      </section>
+    </div>
+
+    <aside class="phone">
+      <div id="phone-empty" class="empty">生成后这里会出现手机预览，<br>点画面可以拆礼物、切照片。</div>
+      <iframe id="preview" title="贺卡预览" hidden allow="autoplay"></iframe>
+      <span id="ai-state" class="muted"></span>
+    </aside>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+  set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} },
+};
+let META = null, auth = { code: store.get('card.code'), admin: store.get('card.admin') }, card = null, festival = null, files = [];
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({}, opts.headers || {});
+  if (auth.admin) headers['x-admin-token'] = auth.admin;
+  if (opts.json) { headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(opts.json); }
+  const res = await fetch(path, { method: opts.method || 'GET', headers, body: opts.body });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `请求失败（${res.status}）`);
+  return data;
+}
+
+// ---------- 进入 ----------
+$('as-admin').addEventListener('click', () => { $('admin-label').hidden = false; $('admin').focus(); });
+$('gate-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const code = $('code').value.trim(), admin = $('admin').value;
+  auth = { code, admin };
+  try {
+    const r = await api('/api/check', { method: 'POST', json: { code } });
+    if (!r.ok) throw new Error(admin ? '管理员口令不对' : '兑换码无效或已经用过');
+    store.set('card.code', code); store.set('card.admin', admin);
+    enter(r.admin);
+  } catch (err) { $('gate-msg').textContent = err.message; }
+});
+$('logout').addEventListener('click', () => { store.set('card.code', ''); store.set('card.admin', ''); location.reload(); });
+
+async function enter(admin) {
+  $('gate').hidden = true;
+  $('work').hidden = false;
+  $('logout').hidden = false;
+  $('admin-panel').hidden = !admin;
+  if (admin) loadRecent();
+}
+
+// ---------- 第 1 步 ----------
+function renderFestivals() {
+  const box = $('festivals');
+  box.innerHTML = '';
+  META.festivals.forEach((f) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.textContent = f.name;
+    b.setAttribute('aria-pressed', String(f.id === festival));
+    b.addEventListener('click', () => { festival = f.id; renderFestivals(); });
+    box.appendChild(b);
+  });
+}
+$('photos').addEventListener('change', async () => {
+  const picked = [...$('photos').files].slice(0, META.maxPhotos);
+  files = await Promise.all(picked.map(shrink));
+  $('thumbs').innerHTML = '';
+  files.forEach((f) => { const i = document.createElement('img'); i.src = URL.createObjectURL(f); i.alt = ''; $('thumbs').appendChild(i); });
+  if ($('photos').files.length > META.maxPhotos) $('gen-msg').textContent = `只取了前 ${META.maxPhotos} 张`;
+});
+/** 照片压到长边 1600，加快上传 */
+function shrink(file) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob((b) => resolve(b ? new File([b], 'photo.jpg', { type: 'image/jpeg' }) : file), 'image/jpeg', 0.88);
+    };
+    img.onerror = () => resolve(file);
+    img.src = URL.createObjectURL(file);
+  });
+}
+$('step1').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = new FormData();
+  fd.append('festival', festival);
+  fd.append('to', $('to').value);
+  fd.append('from', $('from').value);
+  fd.append('desc', $('desc').value);
+  fd.append('code', auth.code || '');
+  files.forEach((f) => fd.append('photos', f));
+  $('gen').disabled = true;
+  $('gen-msg').textContent = META.ai ? 'AI 正在写祝福语，大约 10 秒…' : '正在生成…';
+  try {
+    const r = await api('/api/cards', { method: 'POST', body: fd });
+    card = r.card;
+    $('gen-msg').textContent = r.notice || '';
+    showStep2();
+  } catch (err) { $('gen-msg').textContent = err.message; }
+  $('gen').disabled = false;
+});
+
+// ---------- 第 2 步 ----------
+function tplButton(t) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'tpl';
+  b.innerHTML = '<b></b><span></span>';
+  b.querySelector('b').textContent = t.name;
+  b.querySelector('span').textContent = t.blurb;
+  b.setAttribute('aria-pressed', String(t.id === card.template));
+  b.addEventListener('click', async () => { card.template = t.id; await save(); });
+  return b;
+}
+function showStep2() {
+  $('step2').hidden = false;
+  $('step3').hidden = true;
+  $('tpls').innerHTML = ''; $('tpls-more').innerHTML = '';
+  META.templates.forEach((t) => (t.festival === card.festival ? $('tpls') : $('tpls-more')).appendChild(tplButton(t)));
+  $('msgs').innerHTML = '';
+  card.messages.forEach((m, i) => {
+    const l = document.createElement('label'); l.className = 'msg';
+    const r = document.createElement('input'); r.type = 'radio'; r.name = 'msg'; r.value = m; r.checked = m === card.message;
+    r.addEventListener('change', async () => { $('msg-edit').value = m; card.message = m; await save(); });
+    l.appendChild(r); l.appendChild(document.createTextNode(m));
+    $('msgs').appendChild(l);
+  });
+  $('msg-edit').value = card.message;
+  $('ai-state').textContent = card.aiSource === 'ai' ? '祝福语由 AI 根据你的描述写成' : '祝福语来自内置文案库（AI 未开启）';
+  reloadPreview();
+  $('step2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function reloadPreview() {
+  $('phone-empty').hidden = true;
+  $('preview').hidden = false;
+  $('preview').src = `/c/${card.id}?preview=1&k=${card.ownerKey}&t=${Date.now()}`;
+}
+async function save() {
+  const r = await api(`/api/cards/${card.id}`, { method: 'PATCH', json: { ownerKey: card.ownerKey, template: card.template, message: $('msg-edit').value } });
+  card = r.card;
+  showStep2();
+}
+$('save').addEventListener('click', save);
+$('rewrite').addEventListener('click', async () => {
+  $('rewrite').disabled = true;
+  try { const r = await api(`/api/cards/${card.id}/rewrite`, { method: 'POST', json: { ownerKey: card.ownerKey } }); card = r.card; showStep2(); if (r.notice) $('pub-msg').textContent = r.notice; }
+  catch (err) { $('pub-msg').textContent = err.message; }
+  $('rewrite').disabled = false;
+});
+$('publish').addEventListener('click', async () => {
+  $('publish').disabled = true;
+  try {
+    await api(`/api/cards/${card.id}`, { method: 'PATCH', json: { ownerKey: card.ownerKey, message: $('msg-edit').value } });
+    const r = await api(`/api/cards/${card.id}/publish`, { method: 'POST', json: { ownerKey: card.ownerKey } });
+    card = r.card;
+    $('link-card').textContent = card.links.card;
+    $('link-sender').textContent = card.links.sender;
+    $('open-sender').href = card.links.sender;
+    $('step3').hidden = false;
+    $('step3').scrollIntoView({ behavior: 'smooth' });
+    if (!auth.admin) { store.set('card.code', ''); }
+  } catch (err) { $('pub-msg').textContent = err.message; }
+  $('publish').disabled = false;
+});
+
+// ---------- 第 3 步 ----------
+document.querySelectorAll('.copy').forEach((b) => b.addEventListener('click', async () => {
+  const text = $(b.dataset.for).textContent;
+  try { await navigator.clipboard.writeText(text); b.textContent = '已复制'; }
+  catch { const r = document.createRange(); r.selectNodeContents($(b.dataset.for)); getSelection().removeAllRanges(); getSelection().addRange(r); b.textContent = '已选中，请手动复制'; }
+  setTimeout(() => (b.textContent = '复制链接'), 2000);
+}));
+$('again').addEventListener('click', () => {
+  if (!auth.admin) return location.reload();
+  card = null; files = [];
+  $('step1').reset(); $('thumbs').innerHTML = ''; $('gen-msg').textContent = '';
+  $('step2').hidden = true; $('step3').hidden = true;
+  $('preview').hidden = true; $('phone-empty').hidden = false;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  loadRecent();
+});
+
+// ---------- 店主后台 ----------
+$('codes-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const r = await api('/api/admin/codes', { method: 'POST', json: { count: Number($('code-count').value), note: $('code-note').value } });
+    $('codes-out').hidden = false;
+    $('codes-out').textContent = r.codes.join('\n');
+  } catch (err) { $('codes-out').hidden = false; $('codes-out').textContent = err.message; }
+});
+async function loadRecent() {
+  try {
+    const r = await api('/api/admin/cards');
+    const tb = $('recent-body');
+    tb.innerHTML = '';
+    r.cards.slice(0, 30).forEach((c) => {
+      const tr = document.createElement('tr');
+      const name = META.templates.find((t) => t.id === c.template)?.name || c.template;
+      const when = c.createdAt ? new Date(c.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+      [when, c.to, name, c.status === 'final' ? '已生成' : '草稿'].forEach((v) => {
+        const td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
+      });
+      const td = document.createElement('td');
+      const a = document.createElement('a'); a.href = c.links.sender; a.target = '_blank'; a.textContent = '打开';
+      td.appendChild(a); tr.appendChild(td);
+      tb.appendChild(tr);
+    });
+  } catch {}
+}
+
+// ---------- 启动 ----------
+(async () => {
+  META = await api('/api/meta');
+  festival = META.festivals[0].id;
+  renderFestivals();
+  if (auth.code || auth.admin) {
+    $('code').value = auth.code; $('admin').value = auth.admin;
+    try { const r = await api('/api/check', { method: 'POST', json: { code: auth.code } }); if (r.ok) enter(r.admin); } catch {}
+  }
+})();
+</script>
+</body>
+</html>
