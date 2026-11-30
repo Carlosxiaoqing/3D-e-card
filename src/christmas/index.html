@@ -1,0 +1,226 @@
+<title>圣诞夜礼盒</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="一张会动的 3D 圣诞贺卡，轻点礼盒拆开你的礼物。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500;1,600&family=Noto+Serif+SC:wght@500;700&display=swap">
+<style>
+  /* 布局：全屏 3D 夜景，文字浮在上下两端；只有一套夜色主题 */
+  :root {
+    --night: #0a1430;
+    --night-glass: rgba(10, 19, 46, 0.78);
+    --snow: #f6f2e8;
+    --snow-dim: rgba(246, 242, 232, 0.72);
+    --gold: #e9c26a;
+    --berry: #c8102e;
+    --line: rgba(233, 194, 106, 0.45);
+    --serif-cn: "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+    --script: "Cormorant Garamond", "Times New Roman", Georgia, serif;
+    --ui: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--night);
+    color: var(--snow);
+    font-family: var(--ui);
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  .layer {
+    position: fixed; left: 0; right: 0;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column; align-items: center;
+    pointer-events: none;
+  }
+  .layer > * { pointer-events: auto; }
+
+  /* 加载 */
+  #loading {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    background: var(--night); color: var(--snow-dim);
+    font-family: var(--serif-cn); letter-spacing: 0.2em; font-size: 15px;
+    transition: opacity .8s ease;
+  }
+  body.is-ready #loading { opacity: 0; pointer-events: none; }
+
+  /* 顶部：寄件人 */
+  #sender {
+    top: calc(env(safe-area-inset-top, 0px) + 28px);
+    text-align: center; gap: 6px;
+    transition: opacity .6s ease, transform .6s ease;
+  }
+  #sender .eyebrow { font-family: var(--script); font-style: italic; color: var(--gold); font-size: 22px; letter-spacing: 0.02em; }
+  #sender .who { font-family: var(--serif-cn); font-size: 17px; color: var(--snow); letter-spacing: 0.12em; }
+  body.is-opened #sender { opacity: 0; transform: translateY(-10px); }
+
+  /* 拆礼物提示 */
+  #hint {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 56px);
+  }
+  #hint button {
+    font: 500 16px/1 var(--serif-cn); letter-spacing: 0.18em;
+    color: var(--night); background: var(--gold);
+    border: 0; border-radius: 999px; padding: 15px 28px 15px 32px;
+    box-shadow: 0 0 0 0 rgba(233, 194, 106, 0.5);
+    animation: pulse 2.2s ease-out infinite;
+    cursor: pointer;
+  }
+  #hint small { margin-top: 12px; color: var(--snow-dim); font-size: 12px; letter-spacing: 0.1em; }
+  body.is-opened #hint { opacity: 0; visibility: hidden; transition: opacity .4s, visibility 0s .4s; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(233, 194, 106, 0.55); }
+    100% { box-shadow: 0 0 0 22px rgba(233, 194, 106, 0); }
+  }
+
+  /* 祝福卡片 */
+  #card {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+    opacity: 0; transform: translateY(24px);
+    visibility: hidden;
+    transition: opacity 1s ease, transform 1s cubic-bezier(.2,.8,.2,1), visibility 0s 1s;
+  }
+  body.show-card #card { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
+  .letter {
+    width: 100%; max-width: 420px; box-sizing: border-box;
+    background: var(--night-glass);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    border: 1px solid var(--line); border-radius: 18px;
+    padding: 18px 22px 16px;
+    text-align: center;
+  }
+  .letter .title { font-family: var(--script); font-style: italic; font-weight: 600; color: var(--gold); font-size: 30px; line-height: 1; margin: 0 0 10px; }
+  .letter .to { font-family: var(--serif-cn); font-size: 14px; color: var(--snow-dim); margin: 0 0 8px; letter-spacing: 0.08em; }
+  #message { font-family: var(--serif-cn); font-size: 16px; line-height: 1.75; color: var(--snow); letter-spacing: 0.04em; text-wrap: balance; }
+  #message p { margin: 0; }
+  .letter .from { font-family: var(--serif-cn); font-size: 14px; color: var(--gold); margin: 10px 0 0; letter-spacing: 0.06em; }
+  .actions { display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  .actions button, .actions a {
+    font: 500 13px/1 var(--ui); letter-spacing: 0.06em; text-decoration: none;
+    padding: 10px 16px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--line); background: transparent; color: var(--snow);
+  }
+  .actions a { background: var(--berry); border-color: var(--berry); color: #fff; }
+
+  /* 右上角按钮 */
+  .corner {
+    position: fixed; top: calc(env(safe-area-inset-top, 0px) + 14px);
+    right: calc(max(16px, env(safe-area-inset-right, 0px)));
+    display: flex; gap: 8px;
+  }
+  .icon-btn {
+    width: 40px; height: 40px; border-radius: 50%;
+    display: grid; place-items: center; cursor: pointer;
+    background: var(--night-glass); border: 1px solid var(--line); color: var(--gold);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  }
+  .icon-btn svg { width: 18px; height: 18px; }
+  #music[aria-pressed="false"] .wave { display: none; }
+  #music[aria-pressed="true"] .mute { display: none; }
+  button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  /* 预览模式的编辑面板 */
+  #editor {
+    position: fixed; z-index: 5;
+    top: calc(env(safe-area-inset-top, 0px) + 64px);
+    right: max(16px, env(safe-area-inset-right, 0px));
+    left: max(16px, env(safe-area-inset-left, 0px));
+    margin-left: auto; max-width: 340px; box-sizing: border-box;
+    background: rgba(10, 18, 44, 0.92); border: 1px solid var(--line); border-radius: 16px;
+    padding: 16px; display: grid; gap: 10px; user-select: text;
+  }
+  #editor[hidden] { display: none; }
+  #editor h2 { margin: 0; font: 600 15px/1.3 var(--serif-cn); color: var(--gold); letter-spacing: 0.08em; }
+  #editor p { margin: 0; font-size: 12px; color: var(--snow-dim); line-height: 1.5; }
+  #editor label { display: grid; gap: 4px; font-size: 12px; color: var(--snow-dim); }
+  #editor input[type=text], #editor textarea {
+    font: 14px/1.5 var(--ui); color: var(--snow); background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(246,242,232,0.2); border-radius: 8px; padding: 8px 10px; resize: vertical;
+  }
+  #editor input[type=file] { font-size: 12px; color: var(--snow-dim); }
+  #editor .row { display: flex; gap: 8px; justify-content: flex-end; }
+  #editor .row button { font: 500 13px/1 var(--ui); padding: 10px 14px; border-radius: 999px; cursor: pointer; border: 1px solid var(--line); background: transparent; color: var(--snow); }
+  #editor .row button[type=submit] { background: var(--gold); color: var(--night); border-color: var(--gold); }
+
+  #toast {
+    position: fixed; left: 50%; top: 42%; transform: translateX(-50%);
+    background: rgba(10,18,44,0.9); border: 1px solid var(--line); color: var(--snow);
+    padding: 10px 16px; border-radius: 10px; font-size: 13px; max-width: calc(100% - 64px); text-align: center;
+  }
+
+  @media (min-width: 900px) {
+    #message { font-size: 17px; }
+    .letter { max-width: 420px; }
+  }
+  /* 横屏：卡片放到右侧，不挡住圣诞树 */
+  @media (min-aspect-ratio: 6/5) and (min-width: 700px) {
+    #card { top: 50%; bottom: auto; left: auto; right: 0; width: min(440px, 38vw); margin-top: -140px; padding-right: max(5vw, env(safe-area-inset-right, 0px)); }
+  }
+  @media (max-height: 640px) {
+    .letter { padding: 12px 18px; }
+    .letter .title { font-size: 24px; margin-bottom: 6px; }
+    #message { font-size: 14px; line-height: 1.6; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #hint button { animation: none; }
+    #card, #sender { transition: none; }
+  }
+</style>
+
+<canvas id="scene" aria-label="3D 圣诞场景：礼盒、圣诞树和飘雪"></canvas>
+
+<div id="loading">正在准备你的礼物…</div>
+
+<div id="sender" class="layer" aria-live="polite">
+  <div class="eyebrow">A gift for you</div>
+  <div class="who">来自 <span id="sender-name"></span> 的圣诞礼物</div>
+</div>
+
+<div id="hint" class="layer">
+  <button type="button">轻点，拆开礼物</button>
+  <small>打开声音效果更好</small>
+</div>
+
+<div id="card" class="layer" aria-live="polite">
+  <article class="letter">
+    <h1 class="title">Merry Christmas</h1>
+    <p class="to">致 <span id="to"></span></p>
+    <div id="message"></div>
+    <p class="from">—— <span id="from"></span></p>
+    <div class="actions">
+      <button id="replay" type="button">再拆一次</button>
+      <a id="cta" href="#">我也做一张</a>
+    </div>
+  </article>
+</div>
+
+<div class="corner">
+  <button id="edit" class="icon-btn" type="button" aria-label="修改贺卡内容" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg>
+  </button>
+  <button id="music" class="icon-btn" type="button" aria-pressed="false" aria-label="播放音乐">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path class="mute" d="M3 3l18 18"/></svg>
+  </button>
+</div>
+
+<form id="editor" hidden>
+  <h2>改成你自己的贺卡</h2>
+  <p>换照片和文字后点"生成预览"，礼盒会重新拆一次。</p>
+  <label for="f-to">收卡人<input id="f-to" type="text" maxlength="16"></label>
+  <label for="f-message">祝福语<textarea id="f-message" rows="3" maxlength="80"></textarea></label>
+  <label for="f-from">署名<input id="f-from" type="text" maxlength="16"></label>
+  <label for="f-photo">照片<input id="f-photo" type="file" accept="image/*"></label>
+  <div class="row">
+    <button id="f-close" type="button">取消</button>
+    <button type="submit">生成预览</button>
+  </div>
+</form>
+
+<div id="toast" role="status" hidden></div>
+
+<!-- CONFIG -->
+<!-- BUNDLE -->
