@@ -1,6 +1,6 @@
-<title>圣诞夜礼盒</title>
+<title>3D 节日贺卡</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="一张会动的 3D 圣诞贺卡，轻点礼盒拆开你的礼物。">
+<meta name="description" content="一张会动的 3D 节日贺卡，轻点拆开你的礼物。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500;1,600&family=Noto+Serif+SC:wght@500;700&display=swap">
 <style>
@@ -50,7 +50,7 @@
 
   /* 顶部：寄件人 */
   #sender {
-    top: calc(env(safe-area-inset-top, 0px) + 28px);
+    top: calc(env(safe-area-inset-top, 0px) + 72px);
     text-align: center; gap: 6px;
     transition: opacity .6s ease, transform .6s ease;
   }
@@ -123,19 +123,49 @@
   #music[aria-pressed="true"] .mute { display: none; }
   button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
-  /* 预览模式的编辑面板 */
-  #editor {
+  /* 照片计数 */
+  #counter-wrap { top: calc(env(safe-area-inset-top, 0px) + 70px); }
+  #counter {
+    font: 500 12px/1 var(--ui); letter-spacing: 0.06em; color: var(--snow);
+    background: var(--night-glass); border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px;
+    opacity: 0; transition: opacity .6s ease;
+  }
+  body.show-card #counter { opacity: 1; }
+  .letter .title.is-cn { font-family: var(--serif-cn); font-style: normal; font-weight: 700; font-size: 26px; letter-spacing: 0.2em; }
+
+  /* 面板（编辑 / 换模板 / 海报） */
+  .sheet {
     position: fixed; z-index: 5;
     top: calc(env(safe-area-inset-top, 0px) + 64px);
     right: max(16px, env(safe-area-inset-right, 0px));
     left: max(16px, env(safe-area-inset-left, 0px));
-    margin-left: auto; max-width: 340px; box-sizing: border-box;
-    background: rgba(10, 18, 44, 0.92); border: 1px solid var(--line); border-radius: 16px;
-    padding: 16px; display: grid; gap: 10px; user-select: text;
+    margin-left: auto; max-width: 380px; box-sizing: border-box;
+    max-height: calc(100% - 84px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow-y: auto;
+    background: rgba(10, 14, 30, 0.94); border: 1px solid var(--line); border-radius: 16px;
+    padding: 16px; display: grid; gap: 10px; user-select: text; color: var(--snow);
   }
-  #editor[hidden] { display: none; }
-  #editor h2 { margin: 0; font: 600 15px/1.3 var(--serif-cn); color: var(--gold); letter-spacing: 0.08em; }
-  #editor p { margin: 0; font-size: 12px; color: var(--snow-dim); line-height: 1.5; }
+  .sheet[hidden] { display: none; }
+  .sheet h2 { margin: 0; font: 600 15px/1.3 var(--serif-cn); color: var(--gold); letter-spacing: 0.08em; }
+  .sheet p { margin: 0; font-size: 12px; color: var(--snow-dim); line-height: 1.5; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: center; }
+  .link { background: none; border: 0; color: var(--snow-dim); font: 13px var(--ui); cursor: pointer; padding: 6px; }
+  #picker-list h3 { margin: 6px 0 8px; font: 600 13px/1 var(--serif-cn); color: var(--snow-dim); letter-spacing: 0.12em; }
+  .tpl-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+  .tpl {
+    display: grid; gap: 4px; text-align: left; padding: 8px; border-radius: 10px; cursor: pointer;
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(246,242,232,0.14); color: var(--snow);
+  }
+  .tpl[aria-current="true"] { border-color: var(--gold); background: rgba(255,255,255,0.09); }
+  .tpl .sw { height: 34px; border-radius: 6px; background: linear-gradient(135deg, var(--sw1) 0 45%, var(--sw2) 45% 100%); }
+  .tpl .nm { font: 600 13px/1.3 var(--serif-cn); }
+  .tpl .ds { font: 11px/1.35 var(--ui); color: var(--snow-dim); }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tabs button { font: 500 12px/1 var(--ui); padding: 8px 12px; border-radius: 999px; cursor: pointer; border: 1px solid var(--line); background: transparent; color: var(--snow); }
+  .tabs button[aria-pressed="true"] { background: var(--gold); color: #1a1408; border-color: var(--gold); }
+  #poster-img { width: 100%; height: auto; border-radius: 8px; display: block; transition: opacity .2s; background: rgba(255,255,255,0.05); aspect-ratio: 2 / 3; -webkit-touch-callout: default; user-select: auto; }
+  .note { font-size: 11px; color: var(--snow-dim); }
+
+  /* 预览模式的编辑面板 */
   #editor label { display: grid; gap: 4px; font-size: 12px; color: var(--snow-dim); }
   #editor input[type=text], #editor textarea {
     font: 14px/1.5 var(--ui); color: var(--snow); background: rgba(255,255,255,0.06);
@@ -171,34 +201,40 @@
   }
 </style>
 
-<canvas id="scene" aria-label="3D 圣诞场景：礼盒、圣诞树和飘雪"></canvas>
+<canvas id="scene" aria-label="3D 节日贺卡场景"></canvas>
 
 <div id="loading">正在准备你的礼物…</div>
 
 <div id="sender" class="layer" aria-live="polite">
-  <div class="eyebrow">A gift for you</div>
-  <div class="who">来自 <span id="sender-name"></span> 的圣诞礼物</div>
+  <div class="eyebrow" id="eyebrow">A gift for you</div>
+  <div class="who" id="sender-line"></div>
 </div>
 
 <div id="hint" class="layer">
-  <button type="button">轻点，拆开礼物</button>
+  <button id="hint-btn" type="button">轻点，拆开礼物</button>
   <small>打开声音效果更好</small>
 </div>
 
+<div id="counter-wrap" class="layer"><div id="counter" hidden></div></div>
+
 <div id="card" class="layer" aria-live="polite">
   <article class="letter">
-    <h1 class="title">Merry Christmas</h1>
+    <h1 class="title" id="card-title">Merry Christmas</h1>
     <p class="to">致 <span id="to"></span></p>
     <div id="message"></div>
     <p class="from">—— <span id="from"></span></p>
     <div class="actions">
       <button id="replay" type="button">再拆一次</button>
+      <button id="poster" type="button" hidden>生成礼物海报</button>
       <a id="cta" href="#">我也做一张</a>
     </div>
   </article>
 </div>
 
 <div class="corner">
+  <button id="pick" class="icon-btn" type="button" aria-label="换模板" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>
+  </button>
   <button id="edit" class="icon-btn" type="button" aria-label="修改贺卡内容" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg>
   </button>
@@ -207,18 +243,30 @@
   </button>
 </div>
 
-<form id="editor" hidden>
+<form id="editor" class="sheet" hidden>
   <h2>改成你自己的贺卡</h2>
-  <p>换照片和文字后点"生成预览"，礼盒会重新拆一次。</p>
+  <p>换照片和文字后点"生成预览"，会重新拆一次。</p>
   <label for="f-to">收卡人<input id="f-to" type="text" maxlength="16"></label>
   <label for="f-message">祝福语<textarea id="f-message" rows="3" maxlength="80"></textarea></label>
   <label for="f-from">署名<input id="f-from" type="text" maxlength="16"></label>
-  <label for="f-photo">照片<input id="f-photo" type="file" accept="image/*"></label>
+  <label for="f-photo">照片<input id="f-photo" type="file" accept="image/*" multiple><span id="f-photo-note" class="note"></span></label>
   <div class="row">
     <button id="f-close" type="button">取消</button>
     <button type="submit">生成预览</button>
   </div>
 </form>
+
+<section id="picker" class="sheet" hidden aria-label="选择模板">
+  <div class="sheet-head"><h2>选一个模板</h2><button id="picker-close" type="button" class="link">关闭</button></div>
+  <div id="picker-list"></div>
+</section>
+
+<section id="poster-sheet" class="sheet" hidden aria-label="礼物海报">
+  <div class="sheet-head"><h2>礼物海报</h2><button id="poster-close" type="button" class="link">关闭</button></div>
+  <div id="poster-tabs" class="tabs"></div>
+  <img id="poster-img" alt="礼物海报，带二维码">
+  <p>手机上长按图片可以保存或转发。收到的人扫码就能拆开礼物。</p>
+</section>
 
 <div id="toast" role="status" hidden></div>
 

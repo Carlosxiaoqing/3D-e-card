@@ -9,6 +9,7 @@
     "dev": "node scripts/build.mjs && npx --yes http-server dist -p 8080 -c-1"
   },
   "dependencies": {
+    "qrcode-generator": "^1.4.4",
     "three": "0.160.0"
   },
   "devDependencies": {
