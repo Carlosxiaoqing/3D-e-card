@@ -57,6 +57,16 @@ cp .env.example .env   # 填 ADMIN_TOKEN 等
 npm run serve   # 构建并启动定制服务，打开 http://localhost:8080/make
 ```
 
+## 模板样片（不用建卡，任何人都能打开）
+
+服务跑起来后，`https://你的域名/demo/模板id` 直接打开某个模板，适合发给客户看效果：
+
+```
+/demo/xmas-star?to=小雨&from=阿哲&sill=frame
+```
+
+可带 `to`、`from`、`message`，以及模板自己的选项（如窗前落星的 `sill=mug|plant|books|frame|none`）。
+
 ## 链接参数（正式版）
 
 ```

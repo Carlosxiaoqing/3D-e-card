@@ -90,6 +90,32 @@ app.get('/c/:id', async (req, res) => {
   res.set('Cache-Control', 'no-store').type('html').send(html);
 });
 
+// 模板样片：不用建卡，任何人都能打开，适合发给客户看效果
+//   /demo/xmas-star?to=小雨&from=阿哲&sill=frame
+app.get('/demo/:tpl', (req, res) => {
+  const tpl = META.templates.find((t) => t.id === req.params.tpl);
+  if (!tpl) return res.status(404).type('html').send('<meta charset="utf-8"><p style="font:16px sans-serif;padding:40px">没有这个模板。</p>');
+  const q = req.query;
+  const options = {};
+  (tpl.options || []).forEach((o) => {
+    const v = String(q[o.key] || '');
+    if (o.choices.some((c) => c.id === v)) options[o.key] = v;
+  });
+  const to = clip(q.to, 16) || '亲爱的你';
+  const from = clip(q.from, 16) || '一个惦记你的人';
+  const config = {
+    template: tpl.id, to, from, message: clip(q.message, 120), options,
+    shareTitle: `${from} 给你寄来一份${tpl.giftWord || '礼物'}`,
+    ctaUrl: CTA_URL, assetBase: '/assets/',
+  };
+  const json = JSON.stringify(config).replace(/</g, '\\u003c');
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const html = cardHtml
+    .replace('<!-- CARD_CONFIG -->', () => `<script>window.CARD_CONFIG=${json}</script>`)
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(config.shareTitle)}</title>`);
+  res.set('Cache-Control', 'no-store').type('html').send(html);
+});
+
 // ---------- 接口 ----------
 app.get('/api/meta', (req, res) => res.json({ ...META, ai: aiEnabled(), maxPhotos: MAX_PHOTOS }));
 
