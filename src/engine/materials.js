@@ -4,6 +4,19 @@ import { makeRand } from './util.js';
 
 const cache = {};
 
+/** Poly Haven 的布料贴图（CC0），异步加载；加载不到就是普通材质 */
+const loader = new THREE.TextureLoader();
+function asset(file, repeat = 2) {
+  const key = 'a-' + file + repeat;
+  if (cache[key]) return cache[key];
+  const base = (typeof window !== 'undefined' && window.CARD_CONFIG && window.CARD_CONFIG.assetBase) || 'assets/';
+  const t = loader.load(base + file, undefined, undefined, () => {});
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  cache[key] = t;
+  return t;
+}
+
 /** 由噪声生成的法线贴图：纸张、奶油、雪的细小起伏 */
 export function noiseNormal(kind = 'paper') {
   if (cache['n-' + kind]) return cache['n-' + kind];
@@ -114,14 +127,15 @@ export const M = {
     });
   },
   /** 缎带：顺着纹理方向拉丝的高光 */
-  satin(color = 0xd9a441) {
+  satin(color = 0xb8923e) {
     return new THREE.MeshPhysicalMaterial({
-      color, roughness: 0.32, metalness: 0.25, sheen: 1, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.5), sheenRoughness: 0.35,
-      anisotropy: 0.7, clearcoat: 0.25,
+      color, roughness: 0.45, roughnessMap: asset('crepe_satin_rough.jpg', 3), normalMap: asset('crepe_satin_nor_gl.jpg', 3), normalScale: new THREE.Vector2(0.6, 0.6),
+      metalness: 0.1, sheen: 1, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35), sheenRoughness: 0.4, anisotropy: 0.6,
     });
   },
+  /** 拉丝哑金：大部分角度是暗的，只有转到光源方向才亮一下 */
   gold() {
-    return new THREE.MeshPhysicalMaterial({ color: 0xe6b85c, metalness: 1, roughness: 0.24, clearcoat: 0.4, clearcoatRoughness: 0.2 });
+    return new THREE.MeshPhysicalMaterial({ color: 0xc9a25a, metalness: 1, roughness: 0.42, anisotropy: 0.5 });
   },
   silver() {
     return new THREE.MeshPhysicalMaterial({ color: 0xe8ecf2, metalness: 1, roughness: 0.14 });
@@ -135,8 +149,11 @@ export const M = {
     return new THREE.MeshPhysicalMaterial({ color, metalness: 0.6, roughness: 0.5, sheen: 0.6, sheenColor: new THREE.Color(0xffffff) });
   },
   /** 绒布：桌布、帽子 */
-  velvet(color) {
-    return new THREE.MeshPhysicalMaterial({ color, roughness: 0.9, sheen: 1, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.6), sheenRoughness: 0.5 });
+  velvet(color, repeat = 3) {
+    return new THREE.MeshPhysicalMaterial({
+      color, roughness: 0.9, roughnessMap: asset('velour_velvet_rough.jpg', repeat), normalMap: asset('velour_velvet_nor_gl.jpg', repeat), normalScale: new THREE.Vector2(0.8, 0.8),
+      sheen: 1, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.45), sheenRoughness: 0.45,
+    });
   },
   /** 奶油：柔和的光泽和不平整的表面 */
   cream(color) {

@@ -6,6 +6,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { disposeTree, makeRand } from './util.js';
 import { M } from './materials.js';
 
@@ -23,10 +24,28 @@ const GradeShader = {
     focus: { value: 0.5 },
     focusWidth: { value: 0.28 },
     blur: { value: 2.2 },
+    quadA: { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] }, // 纸卡两页在屏幕上的四边形
+    quadB: { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] },
+    depthMix: { value: 0 },     // 纸卡出场时：纸卡以外全部虚化
+    dim: { value: 0 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float time, vignette, grain, aberration, focus, focusWidth, blur;
+    uniform sampler2D tDiffuse; uniform vec2 quadA[4]; uniform vec2 quadB[4]; uniform float depthMix, dim;
+    uniform float time, vignette, grain, aberration, focus, focusWidth, blur;
+    float cross2(vec2 a, vec2 b){ return a.x * b.y - a.y * b.x; }
+    // 点到凸四边形的"内部程度"：边缘留一点羽化
+    float inQuad(vec2 p, vec2 q[4]){
+      float s = sign(cross2(q[1] - q[0], q[2] - q[0]));
+      float m = 1.0;
+      for (int i = 0; i < 4; i++) {
+        vec2 a = q[i], b = q[i == 3 ? 0 : i + 1];
+        vec2 e = b - a;
+        float d = s * cross2(e, p - a) / max(length(e), 1e-4);
+        m = min(m, smoothstep(-0.004, 0.006, d));
+      }
+      return m;
+    }
     uniform vec2 res; uniform vec3 warm, cool; varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     vec3 sampleAb(vec2 uv, float amt){
@@ -39,8 +58,11 @@ const GradeShader = {
       vec3 c = sampleAb(vUv, ab * 0.025);
       // 景深：离对焦带越远越虚，用 8 点圆盘近似
       float df = smoothstep(focusWidth * 0.5, focusWidth * 0.5 + 0.3, abs(vUv.y - focus));
-      if (df > 0.01 && blur > 0.0) {
-        vec2 px = blur * df / res * 2.5;
+      float dz = depthMix > 0.0 ? 1.0 - max(inQuad(vUv, quadA), inQuad(vUv, quadB)) : 0.0;
+      float bk = blur;
+      if (depthMix > 0.0) { df = mix(df, dz, depthMix); bk = mix(blur, 3.2, depthMix); }
+      if (df > 0.01 && bk > 0.0) {
+        vec2 px = bk * df / res * 2.5;
         vec3 acc = c;
         acc += texture2D(tDiffuse, vUv + px * vec2( 1.0, 0.0)).rgb;
         acc += texture2D(tDiffuse, vUv + px * vec2(-1.0, 0.0)).rgb;
@@ -50,7 +72,16 @@ const GradeShader = {
         acc += texture2D(tDiffuse, vUv + px * vec2(-0.7, 0.7)).rgb;
         acc += texture2D(tDiffuse, vUv + px * vec2( 0.7,-0.7)).rgb;
         acc += texture2D(tDiffuse, vUv + px * vec2(-0.7,-0.7)).rgb;
-        c = acc / 9.0;
+        acc += texture2D(tDiffuse, vUv + px * vec2( 2.0, 0.0)).rgb;
+        acc += texture2D(tDiffuse, vUv + px * vec2(-2.0, 0.0)).rgb;
+        acc += texture2D(tDiffuse, vUv + px * vec2( 0.0, 2.0)).rgb;
+        acc += texture2D(tDiffuse, vUv + px * vec2( 0.0,-2.0)).rgb;
+        acc += texture2D(tDiffuse, vUv + px * vec2( 1.4, 1.4)).rgb;
+        acc += texture2D(tDiffuse, vUv + px * vec2(-1.4, 1.4)).rgb;
+        acc += texture2D(tDiffuse, vUv + px * vec2( 1.4,-1.4)).rgb;
+        acc += texture2D(tDiffuse, vUv + px * vec2(-1.4,-1.4)).rgb;
+        c = acc / 17.0;
+        c *= 1.0 - dim * dz;
       }
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       c *= mix(cool, warm, smoothstep(0.15, 0.7, l));
@@ -158,8 +189,38 @@ export function createStage(canvas) {
   // 环境光照：每个模板按自己的配色生成一个"摄影棚"，金属、玻璃、缎带才有真实的反光
   const pmrem = new THREE.PMREMGenerator(renderer);
   let envRT = null;
+  const hdrCache = {};
+  let envToken = 0;
+  /** 真实 HDRI（Poly Haven CC0）。加载失败就保留程序生成的摄影棚 */
+  function loadHdri(file, intensity, token) {
+    const base = (window.CARD_CONFIG && window.CARD_CONFIG.assetBase) || 'assets/';
+    const p = hdrCache[file] || (hdrCache[file] = new Promise((resolve) => {
+      new RGBELoader().setDataType(THREE.FloatType).load(base + file, resolve, undefined, () => resolve(null));
+    }));
+    p.then((tex) => {
+      if (!tex || token !== envToken) return;
+      const src = tex.userData.raw || (tex.userData.raw = tex.image.data.slice());
+      // 不同 HDRI 亮度差很多，先按平均亮度归一，再乘模板给的强度
+      if (!tex.userData.mean) {
+        let sum = 0, n = 0;
+        for (let i = 0; i < src.length; i += 64) { sum += src[i] * 0.2126 + src[i + 1] * 0.7152 + src[i + 2] * 0.0722; n++; }
+        tex.userData.mean = sum / n || 1;
+      }
+      const k = (0.45 * intensity) / tex.userData.mean;
+      const d = tex.image.data;
+      for (let i = 0; i < d.length; i++) d[i] = src[i] * k;
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      tex.needsUpdate = true;
+      const rt2 = pmrem.fromEquirectangular(tex);
+      envRT?.dispose();
+      envRT = rt2;
+      scene.environment = envRT.texture;
+    });
+  }
   function buildEnvironment(look) {
     const env = look.env || {};
+    const token = ++envToken;
+    if (env.hdri) loadHdri(env.hdri, env.hdriIntensity ?? 0.6, token);
     const es = new THREE.Scene();
     const sky = new THREE.Color(look.sky[1]).lerp(new THREE.Color(0xffffff), 0.12);
     const ground = new THREE.Color(look.sky[2]).multiplyScalar(0.6);
@@ -227,6 +288,16 @@ export function createStage(canvas) {
   composer.addPass(new OutputPass());
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
+  const render = () => composer.render();
+
+  // 跟着镜头的柔光，专门照亮镜头前的纸卡
+  scene.add(camera);
+  const cardLight = new THREE.SpotLight(0xfff4e6, 0, 9, 0.75, 1, 1);
+  cardLight.position.set(-1.6, 2.2, 0.8);
+  const cardLightTarget = new THREE.Object3D();
+  cardLightTarget.position.set(0, 0, -3.2);
+  camera.add(cardLight, cardLightTarget);
+  cardLight.target = cardLightTarget;
 
   // 手机太卡时自动降画质：降分辨率、关景深
   const perf = { frames: 0, start: 0, done: /[?&]hq=1/.test(location.search) };
@@ -343,13 +414,19 @@ export function createStage(canvas) {
 
   /** 截一张当前画面（给海报用） */
   function snapshot() {
-    composer.render();
+    render();
     return renderer.domElement.toDataURL('image/jpeg', 0.92);
   }
 
   return {
-    THREE, renderer, scene, world, camera, controls, composer, bloom, grade, bokeh, view,
-    resize, placeCamera, setLook, snapshot, wide, tick,
+    THREE, renderer, scene, world, camera, controls, composer, bloom, grade, bokeh, view, cardLight,
+    resize, placeCamera, setLook, snapshot, wide, tick, render,
+    /** 镜头偏移后，画面中心在相机坐标里的位置（给纸卡居中用） */
+    centerOffset() {
+      const ox = wide() ? 0.17 * view.pc : 0;
+      const oy = portraitShift() * view.pc;
+      return { ox, oy };
+    },
     get group() { return tplGroup; },
   };
 }

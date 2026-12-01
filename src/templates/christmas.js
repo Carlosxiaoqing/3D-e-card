@@ -9,8 +9,15 @@ import { addPineRing, makeBow, makeGiftBox, makeLightString, mat } from './commo
 
 const XMAS_LOOK = {
   sky: [0x050b1f, 0x10224d, 0x2a3f73], fog: 0x0d1a3a,
-  bokeh: [0xffc46b, 0xffd9a0, 0xff7a6b, 0x9fc4ff],
   env: { key: 0xffe6c4, rim: 0x9fb8ff, intensity: 0.55 },
+};
+// 圣诞树这一款按"克制"的标准：中性深夜、暖色点光、一种主材（墨绿）+ 一种金属（哑金）
+const TREE_LOOK = {
+  sky: [0x06080d, 0x121722, 0x252c38], fog: 0x10141c, fogDensity: 0.03,
+  hemi: [0xc9cfdc, 0x2a2620, 0.5], key: 0xe8ecf4, fill: 0xffd9a8, bloom: 0.42,
+  bokeh: [0xffc46b, 0xffd9a0, 0xffb070],
+  env: { hdri: 'christmas_photo_studio_04.hdr', hdriIntensity: 0.55, key: 0xffe6c4, rim: 0xc8d0e0, intensity: 0.45 },
+  grade: { cool: [0.98, 0.99, 1.01], warm: [1.04, 1.0, 0.95], vignette: 0.38 },
 };
 const XMAS_PALETTE = { night: '#0a1430', accent: '#e9c26a', accent2: '#c8102e', caption: '#7a1424' };
 const XMAS_TEXTS = {
@@ -29,12 +36,12 @@ const tree = {
   festival: 'christmas',
   name: '圣诞夜礼盒',
   blurb: '拆开礼盒，长出一棵会发光的圣诞树',
-  look: { ...XMAS_LOOK },
+  look: { ...TREE_LOOK },
   weather: 'snow',
   song: SONGS.jingle,
   palette: XMAS_PALETTE,
   texts: { ...XMAS_TEXTS, hint: '轻点，拆开礼物', switchHint: '点圣诞树或照片切换', stampText: '圣诞夜礼盒', defaultMessage: '愿圣诞的灯火照亮你的每一天，\n新的一年平安喜乐，万事顺意。' },
-  timing: { cameraFrom: 1, cameraTo: 4, orbit: 0.35, burstAt: 0.6, burstOrigin: [0, 1.6, 0], photoAt: 4.2, cardAt: 4.6 },
+  timing: { cameraFrom: 1, cameraTo: 4, orbit: 0.35, photoAt: 4.2, cardAt: 5.2 },
   photoSpot: { pos: [2.55, 1.6, 1.6], rotY: -0.35 },
   tapBurst: [0, 5.6, 0],
   build({ group, rand }) {
@@ -246,7 +253,7 @@ const tree = {
         star.rotation.y = now * 0.8;
         star.visible = ps > 0;
         warm.intensity = 9 * seg(T, 2.4, 4.2);
-        glints(now, 0.4 + 0.6 * seg(T, 1, 3));
+        glints(now, 0.25 + 0.35 * seg(T, 1, 3));
       },
     };
   },

@@ -105,13 +105,16 @@ export function makeGiftBox({ size = 2, color = 0xb3122b, ribbon, pattern = 'sta
   lid.position.y = LID_Y;
   gift.add(lid);
 
+  let t0 = null;
   return {
     group: gift,
     update(T, now, opened, { shakeEnd = 0.6, lidFrom = 0.55, wallsFrom = 0.85 } = {}) {
-      const idle = opened ? 0 : Math.sin(now * 2.2) * 0.04;
-      const shake = T >= 0 && T < shakeEnd ? Math.sin(T * 42) * 0.09 * (1 - T / shakeEnd) : 0;
-      gift.rotation.set(0, opened ? gift.rotation.y : now * 0.25, shake);
-      gift.position.y = Math.max(0, idle);
+      // 先作为一个物件落稳：载入时从上方落下、轻轻一顿，然后安静地放着
+      if (t0 === null) t0 = now;
+      const drop = 1 - easeOutBounce(seg(now - t0, 0.2, 1.4));
+      const shake = T >= 0 && T < shakeEnd ? Math.sin(T * 42) * 0.06 * (1 - T / shakeEnd) : 0;
+      gift.rotation.set(0, -0.35 + drop * 0.4, shake);
+      gift.position.y = drop * 3.2;
       const pl = easeOutCubic(seg(T, lidFrom, lidFrom + 1.25));
       lid.position.set(pl * 2.2, LID_Y + pl * 5.5, -pl * 1.2);
       lid.rotation.set(pl * 1.4, pl * 2.5, pl * 0.7);

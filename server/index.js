@@ -59,6 +59,7 @@ const publicCard = (req, card) => ({
 app.get('/', (req, res) => res.redirect('/make'));
 app.use('/make', express.static(join(ROOT, 'server/public'), { index: 'make.html' }));
 app.use('/u', express.static(UPLOADS, { maxAge: '30d', immutable: true }));
+app.use('/assets', express.static(join(ROOT, 'dist/assets'), { maxAge: '30d' }));
 
 app.get('/c/:id', async (req, res) => {
   const card = await getCard(req.params.id);
@@ -78,6 +79,7 @@ app.get('/c/:id', async (req, res) => {
     ctaUrl: CTA_URL,
     sender: owner,
     autoplay: preview,
+    assetBase: '/assets/',
   };
   const json = JSON.stringify(config).replace(/</g, '\\u003c');
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

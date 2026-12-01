@@ -5,6 +5,7 @@ import { createWeather, createSparks } from './particles.js';
 import { createPhotoDisplay, loadPolaroids } from './photos.js';
 import { createMusic } from './music.js';
 import { makePoster, POSTER_STYLES } from './poster.js';
+import { createPaperCard } from './papercard.js';
 import { easeInOutCubic, makeRand, seg } from './util.js';
 import { TEMPLATES, FESTIVALS } from '../templates/index.js';
 
@@ -29,6 +30,7 @@ const stage = createStage(canvas);
 const { camera, controls } = stage;
 const sparks = createSparks(stage.world);
 const music = createMusic();
+const paper = createPaperCard(stage);
 const clipGold = new THREE.MeshStandardMaterial({ color: 0xf0c25a, roughness: 0.35, metalness: 0.45, emissive: 0x5a3c06, emissiveIntensity: 0.6 });
 
 let tpl, built, weather, display;
@@ -44,6 +46,7 @@ async function loadTemplate(id) {
   display = createPhotoDisplay(group, clipGold);
   built = tpl.build({ THREE, group, stage, rand: makeRand(tpl.seed || 20261225), sparks, music });
   applyPalette();
+  paper.setStyle(tpl.festival, tpl.texts, tpl.paper);
   renderText();
   music.setSong(tpl.song);
   resetTimeline();
@@ -56,6 +59,7 @@ async function refreshPhotos() {
   if (t !== tpl) return; // 加载期间换了模板
   display.setTextures(texs);
   built.onPhotos?.(texs, CONFIG.photos.length);
+  updatePaper();
   updateCounter();
 }
 
@@ -91,6 +95,22 @@ function renderText() {
     p.textContent = line;
     msg.appendChild(p);
   });
+  updatePaper();
+}
+/** 纸卡内容：收件人、祝福、署名、第一张照片 */
+let photoImg = null, photoSrc = null;
+function updatePaper() {
+  const src = CONFIG.photos[0] || null;
+  const draw = () => paper.setContent({ to: CONFIG.to, from: CONFIG.from, message: CONFIG.message, photo: photoImg });
+  if (src === photoSrc) return draw();
+  photoSrc = src;
+  photoImg = null;
+  draw();
+  if (!src) return;
+  const img = new Image();
+  if (!src.startsWith('data:')) img.crossOrigin = 'anonymous';
+  img.onload = () => { if (photoSrc === src) { photoImg = img; draw(); } };
+  img.src = src;
 }
 function updateCounter() {
   const n = display.count, real = CONFIG.photos.length;
@@ -109,6 +129,7 @@ function resetTimeline() {
   controls.autoRotate = false;
   sparks.clear();
   display.reset();
+  paper.reset();
 }
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -159,10 +180,15 @@ function frame() {
   stage.world.rotation.y += (tilt.y - stage.world.rotation.y) * 0.08;
   stage.world.rotation.x += (tilt.x - stage.world.rotation.x) * 0.08;
 
+  // 纸卡：场景拆开后升起，点一下（或等几秒）向上翻开
+  if (T >= tm.cardAt) paper.present(now);
+  if (paper.presented && !paper.opened && T >= tm.cardAt + 4.5 && !params.has('noauto')) paper.open(now);
+  const pc = paper.update(now, tilt);
   document.body.classList.toggle('is-opened', t !== null);
-  document.body.classList.toggle('show-card', T >= tm.cardAt);
+  document.body.classList.toggle('paper-waiting', pc.p > 0.9 && !paper.opened);
+  document.body.classList.toggle('show-card', paper.opened && pc.o > 0.9);
 
-  stage.composer.render();
+  stage.render();
   requestAnimationFrame(frame);
 }
 
@@ -204,13 +230,24 @@ function hit(e, objects) {
   return ray.intersectObjects(objects.filter(Boolean), true).length > 0;
 }
 let down = null;
-canvas.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, t: performance.now() }));
+canvas.addEventListener('pointerdown', (e) => {
+  down = { x: e.clientX, y: e.clientY, t: performance.now(), onCard: paper.presented && hit(e, paper.hitObjects) };
+  if (down.onCard) controls.enabled = false;
+});
+canvas.addEventListener('pointermove', (e) => { if (down?.onCard) paper.drag(e.clientX - down.x, e.clientY - down.y); });
+canvas.addEventListener('pointercancel', () => { down = null; paper.release(); controls.enabled = handedOver; });
 canvas.addEventListener('pointerup', (e) => {
   if (!down) return;
   const tap = Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && performance.now() - down.t < 400;
+  const onCard = down.onCard;
   down = null;
+  paper.release();
+  if (onCard) controls.enabled = handedOver;
   if (!tap) return;
   if (openedAt === null) return open();
+  // 纸卡出来后：没翻开就翻开；点在卡上不触发场景里的互动
+  if (paper.presented && !paper.opened) return paper.open(clock.getElapsedTime());
+  if (onCard) return;
   if (!handedOver) return;
   const now = clock.getElapsedTime();
   if (display.count > 1 && hit(e, [display.card, ...(built.tapTargets || [])])) {
@@ -357,6 +394,9 @@ if (CONFIG.editable || CONFIG.sender) {
       openedAt = clock.getElapsedTime() - (tpl.timing.cardAt + 2);
       await new Promise((r) => setTimeout(r, 120));
     }
+    paper.group.visible = false;
+    stage.grade.uniforms.depthMix.value = 0;
+    stage.grade.uniforms.dim.value = 0;
     cover = stage.snapshot();
     sheet.hidden = false;
     drawPoster();
@@ -413,4 +453,5 @@ window.__card = {
   load: (id) => loadTemplate(id),
   setPhotos: async (list) => { CONFIG.photos = list; await refreshPhotos(); },
   next: () => { display.next(clock.getElapsedTime()); setTimeout(updateCounter, 400); },
+  openPaper: () => paper.open(clock.getElapsedTime()),
 };

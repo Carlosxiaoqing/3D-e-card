@@ -7,9 +7,10 @@ import { easeOutBack, easeOutCubic, glow, makeRand, pop, seg, textTexture } from
 import { mat } from './common.js';
 
 const LOOK = {
-  sky: [0x120a1e, 0x34183a, 0x5e2a4a], fog: 0x241228, fogDensity: 0.03, hemi: [0xffc8e0, 0x40202c, 0.85], key: 0xffe0f0, fill: 0xffd8b0, bloom: 0.8,
-  bokeh: [0xffc46b, 0xff8fb0, 0xffe0b0, 0xd9a0ff],
-  env: { key: 0xfff0e6, rim: 0xffb0d0, fill: 0xffd2a0, intensity: 0.6 },
+  sky: [0x0d0a0a, 0x1f1617, 0x342424], fog: 0x1a1213, fogDensity: 0.03, hemi: [0xf2dcd6, 0x2a1c1c, 0.6], key: 0xfff0e8, fill: 0xffd8b0, bloom: 0.5,
+  bokeh: [0xffc46b, 0xffd9b0, 0xffb090],
+  env: { hdri: 'brown_photostudio_02.hdr', hdriIntensity: 0.6, key: 0xfff0e6, rim: 0xf0d0c8, fill: 0xffd2a0, intensity: 0.5 },
+  grade: { cool: [0.99, 0.99, 1.0], warm: [1.04, 1.0, 0.95], vignette: 0.38 },
 };
 
 /** 蜡烛螺旋条纹 */
@@ -74,7 +75,7 @@ const cake = {
   name: '生日蛋糕',
   blurb: '揭开罩子，蜡烛一根根点亮，点一下吹灭许愿',
   look: { ...LOOK, frame: { halfW: 2.9, halfH: 2.9, closeHalfW: 2.0, closeHalfH: 1.9 }, target: 2.3, closeTarget: 2.0 },
-  weather: 'confetti',
+  weather: 'none',
   song: SONGS.birthday,
   palette: PALETTE,
   texts: {
@@ -90,7 +91,7 @@ const cake = {
     stampText: '生日蛋糕',
     defaultMessage: '生日快乐！\n愿你眼里有光，心里有爱，新的一岁万事顺遂。',
   },
-  timing: { cameraFrom: 1.0, cameraTo: 3.8, orbit: 0.3, weatherFrom: 2.4, photoAt: 3.4, cardAt: 4.0 },
+  timing: { cameraFrom: 1.0, cameraTo: 3.8, orbit: 0.3, weatherFrom: 2.4, photoAt: 3.4, cardAt: 4.8 },
   photoSpot: { pos: [2.3, 2.1, 1.0], rotY: -0.35, scale: 0.8 },
   build({ group, rand, sparks, music }) {
     const floor = makeGround('gloss', 0x1e0f1a);
@@ -235,7 +236,7 @@ const cake = {
       cakeG.add(f);
       candles.push({ f, ph: rand() * 6 });
     }
-    const candleLight = new THREE.PointLight(0xffa040, 0, 6, 1.4);
+    const candleLight = new THREE.PointLight(0xffa040, 0, 3.2, 1.4); // 照不到镜头前的纸卡
     candleLight.position.set(0, 2.9, 0.4);
     group.add(candleLight);
 
@@ -258,7 +259,7 @@ const cake = {
     // 发光文字
     const txt = new THREE.Mesh(
       new THREE.PlaneGeometry(3.6, 0.9),
-      new THREE.MeshBasicMaterial({ map: textTexture('Happy Birthday', { w: 1024, h: 256, color: '#ffe0ec', font: 'italic 600 150px "Cormorant Garamond", Georgia, serif' }), transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(2.2, 2.2, 2.2) })
+      new THREE.MeshBasicMaterial({ map: textTexture('Happy Birthday', { w: 1024, h: 256, color: '#ffe0ec', font: 'italic 600 150px "Cormorant Garamond", Georgia, serif' }), transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(1.25, 1.2, 1.15) })
     );
     txt.position.set(0, 3.75, 0);
     group.add(txt);

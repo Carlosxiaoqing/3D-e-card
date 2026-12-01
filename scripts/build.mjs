@@ -5,12 +5,14 @@
 //   dist/card.html     定制服务用的贺卡页：服务器把这张卡的配置填进 <!-- CARD_CONFIG --> 再返回
 //   dist/templates.json 模板清单（给定制服务和 AI 用）
 import { build } from 'esbuild';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, cp } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
 const out = join(root, 'dist');
 await mkdir(out, { recursive: true });
+// 素材（HDRI、布料贴图，Poly Haven CC0）不内联，单独放在 dist/assets
+await cp(join(root, 'assets'), join(out, 'assets'), { recursive: true });
 
 const result = await build({
   entryPoints: [join(root, 'src/engine/app.js')],
