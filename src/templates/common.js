@@ -1,25 +1,52 @@
 // 模板之间共用的小部件：雪松、礼盒、灯笼、彩灯串
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { easeOutBounce, easeOutCubic, seg, textTexture } from '../engine/util.js';
+import { M } from '../engine/materials.js';
 
 export const mat = {
-  red: () => new THREE.MeshStandardMaterial({ color: 0xb3122b, roughness: 0.45, metalness: 0.1 }),
-  gold: () => new THREE.MeshStandardMaterial({ color: 0xf0c25a, roughness: 0.35, metalness: 0.45, emissive: 0x5a3c06, emissiveIntensity: 0.6 }),
-  snow: () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }),
+  red: () => M.glossy(0xb3122b, 0.1),
+  gold: () => M.gold(),
+  snow: () => new THREE.MeshStandardMaterial({ color: 0xf4f7ff, roughness: 0.95 }),
   wood: () => new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.8 }),
 };
 
-export function makePine(scale = 1, color = 0x173d2f) {
+/** 锥体底边做成参差的枝叶边 */
+function jaggedCone(r, h, seg = 16, teeth = 9, depth = 0.14) {
+  const g = new THREE.ConeGeometry(r, h, seg * 2, 2, true);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) < -h / 2 + 0.01) {
+      const a = Math.atan2(p.getZ(i), p.getX(i));
+      p.setY(i, p.getY(i) - depth * h * (0.5 + 0.5 * Math.sin(a * teeth)));
+    }
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+const pineCache = {};
+export function makePine(scale = 1, color = 0x1a4434) {
   const pine = new THREE.Group();
-  const green = new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true });
-  const snow = mat.snow();
-  [[1.3, 1.6, 0.9], [1.0, 1.4, 1.8], [0.7, 1.2, 2.6]].forEach(([r, h, y]) => {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), green);
+  if (!pineCache[color]) {
+    pineCache[color] = {
+      green: new THREE.MeshStandardMaterial({ color, roughness: 0.85 }),
+      snow: new THREE.MeshStandardMaterial({ color: 0xf2f6ff, roughness: 0.9 }),
+      trunk: new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 1 }),
+    };
+  }
+  const { green, snow, trunk } = pineCache[color];
+  const t = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.6, 8), trunk);
+  t.position.y = 0.3;
+  pine.add(t);
+  [[1.35, 1.3, 0.95], [1.1, 1.2, 1.6], [0.85, 1.1, 2.2], [0.6, 1.0, 2.75], [0.35, 0.8, 3.25]].forEach(([r, h, y]) => {
+    const c = new THREE.Mesh(jaggedCone(r, h, 8, 7, 0.18), green);
     c.position.y = y;
     c.castShadow = true;
     pine.add(c);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.55, h * 0.42, 7), snow);
+    const cap = new THREE.Mesh(jaggedCone(r * 0.5, h * 0.4, 8, 7, 0.12), snow);
     cap.position.y = y + h * 0.3;
+    cap.scale.y = 0.9;
     pine.add(cap);
   });
   pine.scale.setScalar(scale);
@@ -41,9 +68,9 @@ export function addPineRing(parent, rand, count = 18, rMin = 17, rMax = 27) {
  * 会被拆开的礼盒：盒盖飞走、四面倒下。
  * update(T, now, opened)：T 为拆开后秒数（未拆为 -1）
  */
-export function makeGiftBox({ size = 2, color = 0xb3122b, ribbon } = {}) {
-  const RED = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.1 });
-  const GOLD = ribbon || mat.gold();
+export function makeGiftBox({ size = 2, color = 0xb3122b, ribbon, pattern = 'stars', ink = '#e6bd66' } = {}) {
+  const RED = M.wrap(color, pattern, ink, 1.6);
+  const GOLD = ribbon instanceof THREE.Material ? ribbon : M.satin(ribbon ?? 0xd9a441);
   const BOX = size, HALF = BOX / 2, WALL = 0.08;
   const gift = new THREE.Group();
   const bottom = new THREE.Mesh(new THREE.BoxGeometry(BOX, WALL, BOX), RED);
@@ -57,7 +84,7 @@ export function makeGiftBox({ size = 2, color = 0xb3122b, ribbon } = {}) {
     const hinge = new THREE.Group();
     hinge.position.set(0, 0, HALF);
     pivot.add(hinge);
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(BOX, BOX, WALL), RED);
+    const wall = new THREE.Mesh(new RoundedBoxGeometry(BOX, BOX, WALL, 2, 0.03), RED);
     wall.position.set(0, HALF, -WALL / 2);
     wall.castShadow = true;
     hinge.add(wall);
@@ -68,21 +95,12 @@ export function makeGiftBox({ size = 2, color = 0xb3122b, ribbon } = {}) {
     walls.push(hinge);
   }
   const lid = new THREE.Group();
-  const top = new THREE.Mesh(new THREE.BoxGeometry(BOX + 0.16, 0.18 * BOX, BOX + 0.16), RED);
+  const top = new THREE.Mesh(new RoundedBoxGeometry(BOX + 0.16, 0.18 * BOX, BOX + 0.16, 3, 0.04), RED);
   top.castShadow = true;
   lid.add(top);
-  lid.add(new THREE.Mesh(new THREE.BoxGeometry(BOX + 0.2, 0.19 * BOX, 0.16 * BOX), GOLD));
-  lid.add(new THREE.Mesh(new THREE.BoxGeometry(0.16 * BOX, 0.19 * BOX, BOX + 0.2), GOLD));
-  const loopGeo = new THREE.TorusGeometry(0.18 * BOX, 0.05 * BOX, 12, 32);
-  [-1, 1].forEach((s) => {
-    const loop = new THREE.Mesh(loopGeo, GOLD);
-    loop.position.set(s * 0.17 * BOX, 0.21 * BOX, 0);
-    loop.rotation.set(0, 0, s * 0.5);
-    lid.add(loop);
-  });
-  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.08 * BOX, 16, 12), GOLD);
-  knot.position.y = 0.13 * BOX;
-  lid.add(knot);
+  lid.add(new THREE.Mesh(new RoundedBoxGeometry(BOX + 0.2, 0.19 * BOX, 0.16 * BOX, 2, 0.015), GOLD));
+  lid.add(new THREE.Mesh(new RoundedBoxGeometry(0.16 * BOX, 0.19 * BOX, BOX + 0.2, 2, 0.015), GOLD));
+  lid.add(makeBow(BOX, GOLD, 0.1 * BOX));
   const LID_Y = BOX + 0.09 * BOX;
   lid.position.y = LID_Y;
   gift.add(lid);
@@ -103,6 +121,30 @@ export function makeGiftBox({ size = 2, color = 0xb3122b, ribbon } = {}) {
       walls.forEach((h) => (h.rotation.x = pw * Math.PI * 0.5));
     },
   };
+}
+
+/** 蝴蝶结：两个扁圆环 + 两条飘带 + 中间的结 */
+export function makeBow(size, material, y = 0) {
+  const bow = new THREE.Group();
+  const loopGeo = new THREE.TorusGeometry(0.15 * size, 0.035 * size, 10, 36);
+  [-1, 1].forEach((s) => {
+    const loop = new THREE.Mesh(loopGeo, material);
+    loop.scale.set(1.25, 0.8, 0.45);
+    loop.position.set(s * 0.17 * size, 0.1 * size, 0);
+    loop.rotation.set(0, s * 0.35, s * 0.42);
+    loop.castShadow = true;
+    bow.add(loop);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.09 * size, 0.012 * size, 0.38 * size), material);
+    tail.position.set(s * 0.07 * size, 0.02 * size, 0.16 * size);
+    tail.rotation.set(-0.25, s * 0.45, 0);
+    bow.add(tail);
+  });
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.065 * size, 16, 12), material);
+  knot.scale.set(1, 0.85, 0.8);
+  knot.position.y = 0.06 * size;
+  bow.add(knot);
+  bow.position.y = y;
+  return bow;
 }
 
 /** 红灯笼：灯笼体 + 金色上下盖 + 流苏，可选“福”字 */

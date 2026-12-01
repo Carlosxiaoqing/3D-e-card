@@ -1,11 +1,17 @@
 // 圣诞模板：礼盒圣诞树、水晶球、雪人
 import * as THREE from 'three';
 import { SONGS } from '../engine/music.js';
-import { makeGround } from '../engine/stage.js';
+import { makeContactShadow, makeGround } from '../engine/stage.js';
+import { M, makeGlints } from '../engine/materials.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { easeOutBack, easeOutBounce, easeOutCubic, glow, pop, seg } from '../engine/util.js';
-import { addPineRing, makeGiftBox, makeLightString, mat } from './common.js';
+import { addPineRing, makeBow, makeGiftBox, makeLightString, mat } from './common.js';
 
-const XMAS_LOOK = { sky: [0x050b1f, 0x10224d, 0x2a3f73], fog: 0x0d1a3a };
+const XMAS_LOOK = {
+  sky: [0x050b1f, 0x10224d, 0x2a3f73], fog: 0x0d1a3a,
+  bokeh: [0xffc46b, 0xffd9a0, 0xff7a6b, 0x9fc4ff],
+  env: { key: 0xffe6c4, rim: 0x9fb8ff, intensity: 0.55 },
+};
 const XMAS_PALETTE = { night: '#0a1430', accent: '#e9c26a', accent2: '#c8102e', caption: '#7a1424' };
 const XMAS_TEXTS = {
   eyebrow: 'A gift for you',
@@ -32,37 +38,29 @@ const tree = {
   photoSpot: { pos: [2.55, 1.6, 1.6], rotY: -0.35 },
   tapBurst: [0, 5.6, 0],
   build({ group, rand }) {
-    group.add(makeGround('snow'));
-    addPineRing(group, rand);
-    const box = makeGiftBox();
+    const ground = makeGround('snow');
+    ground.material = M.snow();
+    group.add(ground);
+    group.add(makeContactShadow(2.6, 0.5));
+    const glints = makeGlints(group, rand);
+    addPineRing(group, rand, 26, 14, 26);
+    const box = makeGiftBox({ color: 0x9e0f24, pattern: 'stars' });
     group.add(box.group);
 
     const tree = new THREE.Group();
     group.add(tree);
     const TREE_BASE = 0.55, TREE_TOP = 5.4;
     const tiers = [[2.2, 1.9, 1.4], [1.8, 1.7, 2.35], [1.4, 1.5, 3.25], [0.95, 1.3, 4.05], [0.55, 1.0, 4.75]];
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.9, 12), new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.9 }));
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.9, 12), new THREE.MeshStandardMaterial({ color: 0x4a2f1c, roughness: 0.95 }));
     trunk.position.y = 0.45;
     tree.add(trunk);
-    const leaf = new THREE.MeshStandardMaterial({ color: 0x1d6b3c, roughness: 0.7, flatShading: true });
+    // 内层实心锥体（深色），外面再插一圈圈枝叶
+    const inner = new THREE.MeshStandardMaterial({ color: 0x0f3322, roughness: 0.9 });
     tiers.forEach(([r, h, y]) => {
-      const g = new THREE.ConeGeometry(r, h, 18, 3, true);
-      const p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        if (p.getY(i) < -h / 2 + 0.01) {
-          const a = Math.atan2(p.getZ(i), p.getX(i));
-          p.setY(i, p.getY(i) - 0.12 * (0.5 + 0.5 * Math.sin(a * 9)));
-        }
-      }
-      g.computeVertexNormals();
-      const m = new THREE.Mesh(g, leaf);
+      const m = new THREE.Mesh(new THREE.ConeGeometry(r * 0.86, h, 20), inner);
       m.position.y = y;
       m.castShadow = true;
       tree.add(m);
-      const under = new THREE.Mesh(new THREE.CircleGeometry(r * 0.98, 18), leaf);
-      under.rotation.x = Math.PI / 2;
-      under.position.y = y - h / 2;
-      tree.add(under);
     });
     const radiusAt = (y) => {
       let r = 0;
@@ -72,19 +70,54 @@ const tree = {
       });
       return r;
     };
+    // 枝叶：几百根向外斜下伸的小锥，颜色深浅不一，枝头带点霜
+    const twigGeo = new THREE.ConeGeometry(0.1, 0.8, 5, 1);
+    twigGeo.translate(0, 0.4, 0);
+    const twigs = [];
+    tiers.forEach(([R, h, c]) => {
+      const rows = 6;
+      for (let row = 0; row < rows; row++) {
+        const f = row / (rows - 1);
+        const y = c - h / 2 + 0.12 + f * h * 0.7;
+        const r = R * (1 - (y - (c - h / 2)) / h);
+        const n = Math.max(7, Math.round(r * 16));
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + row * 0.4 + rand() * 0.2;
+          twigs.push({ a, y, r, len: 0.45 + r * 0.25 + rand() * 0.2, tilt: 1.72 + rand() * 0.2 - f * 0.25 });
+        }
+      }
+    });
+    const branch = new THREE.InstancedMesh(twigGeo, new THREE.MeshStandardMaterial({ roughness: 0.8 }), twigs.length);
+    branch.castShadow = true;
+    const q = new THREE.Quaternion(), e = new THREE.Euler(), m4 = new THREE.Matrix4(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    const greens = [0x1f6b3e, 0x18573a, 0x2a7a47, 0x14492f, 0x2f8450].map((x) => new THREE.Color(x));
+    const frost = new THREE.Color(0xdfeee8);
+    twigs.forEach((t, i) => {
+      e.set(0, -t.a + Math.PI / 2, 0, 'YXZ');
+      e.x = t.tilt;
+      q.setFromEuler(e);
+      v.set(Math.cos(t.a) * t.r * 0.62, t.y, Math.sin(t.a) * t.r * 0.62);
+      sc.set(1, t.len, 1);
+      m4.compose(v, q, sc);
+      branch.setMatrixAt(i, m4);
+      const c = greens[i % greens.length].clone();
+      if (rand() < 0.1) c.lerp(frost, 0.3);
+      branch.setColorAt(i, c);
+    });
+    tree.add(branch);
+
     const spiral = (f, turns = 6.5) => {
       const y = TREE_BASE + 0.25 + f * (TREE_TOP - TREE_BASE - 0.9);
       const a = f * Math.PI * 2 * turns;
-      const r = radiusAt(y) * 0.92 + 0.04;
+      const r = radiusAt(y) * 1.02 + 0.06;
       return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
     };
 
-    // 彩灯
-    const N = 110;
-    const COLORS = [0xffd27a, 0xff4d5e, 0x7ad1ff, 0xffe9b0, 0x8dff9e].map((c) => new THREE.Color(c));
-    const lights = new THREE.InstancedMesh(new THREE.SphereGeometry(0.065, 10, 8), new THREE.MeshBasicMaterial({ toneMapped: false }), N);
+    // 彩灯（暖白为主，少量彩色，更高级）
+    const N = 140;
+    const COLORS = [0xffd9a0, 0xffe9c4, 0xffd27a, 0xff6b6b, 0xffe9c4, 0xffd9a0, 0x9fd8ff].map((c) => new THREE.Color(c));
+    const lights = new THREE.InstancedMesh(new THREE.SphereGeometry(0.055, 10, 8), new THREE.MeshBasicMaterial({ toneMapped: false }), N);
     const lb = [];
-    const m4 = new THREE.Matrix4();
     for (let i = 0; i < N; i++) {
       m4.makeTranslation(spiral(i / N));
       lights.setMatrixAt(i, m4);
@@ -93,28 +126,50 @@ const tree = {
     }
     tree.add(lights);
 
-    // 彩球
-    const cols = [0xc8102e, 0xe8b84a, 0xdfe6f0, 0x2b59c3];
-    const ballGeo = new THREE.SphereGeometry(0.15, 20, 14);
-    for (let i = 0; i < 30; i++) {
-      const y = TREE_BASE + 0.4 + rand() * 3.9;
+    // 金色珠串
+    const BEADS = 420;
+    const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.035, 8, 6), M.gold(), BEADS);
+    for (let i = 0; i < BEADS; i++) {
+      const f = i / BEADS;
+      const p = spiral(f, 3.2);
+      p.y -= 0.18 + Math.sin(f * Math.PI * 2 * 3.2 * 4) * 0.05; // 珠串在两圈之间微微下垂
+      m4.makeTranslation(p.x * 1.02, p.y, p.z * 1.02);
+      beads.setMatrixAt(i, m4);
+    }
+    tree.add(beads);
+
+    // 彩球：亮面 / 磨砂 / 金银，带金色挂扣
+    const ballMats = [M.glossy(0xa50f25, 0.35), M.glossy(0xe0b050, 0.9), M.satinBall(0x8a1020), M.glossy(0xe8ecf2, 0.95), M.glossy(0x0f3d6e, 0.4), M.satinBall(0xd4af6a)];
+    const ballGeo = new THREE.SphereGeometry(0.16, 24, 18);
+    const capGeo = new THREE.CylinderGeometry(0.035, 0.04, 0.05, 10);
+    const capMat = M.gold();
+    for (let i = 0; i < 44; i++) {
+      const y = TREE_BASE + 0.45 + rand() * 3.8;
       const a = rand() * Math.PI * 2;
-      const r = radiusAt(y) * 0.88;
-      const ball = new THREE.Mesh(ballGeo, new THREE.MeshStandardMaterial({ color: cols[i % 4], metalness: 0.7, roughness: 0.22 }));
+      const r = radiusAt(y) * 0.98 + 0.08;
+      const sz = 0.75 + rand() * 0.5 - (y - 1) * 0.06;
+      const ball = new THREE.Mesh(ballGeo, ballMats[i % ballMats.length]);
       ball.position.set(Math.cos(a) * r, y - 0.12, Math.sin(a) * r);
+      ball.scale.setScalar(sz);
+      const cap = new THREE.Mesh(capGeo, capMat);
+      cap.position.y = 0.165;
+      ball.add(cap);
       tree.add(ball);
     }
 
-    // 树顶星
+    // 树顶星：金属金 + 发光核心
     const star = new THREE.Group();
     const s = new THREE.Shape();
     for (let i = 0; i < 10; i++) {
       const r = i % 2 ? 0.18 : 0.42, a = (i / 10) * Math.PI * 2 + Math.PI / 2;
       i ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(Math.cos(a) * r, Math.sin(a) * r);
     }
-    const sg = new THREE.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2 });
+    const sg = new THREE.ExtrudeGeometry(s, { depth: 0.08, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.06, bevelSegments: 3 });
     sg.center();
-    star.add(new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.4, 0.9), toneMapped: false })));
+    const starMat = M.gold();
+    starMat.emissive = new THREE.Color(0xffc060);
+    starMat.emissiveIntensity = 1.6;
+    star.add(new THREE.Mesh(sg, starMat));
     star.position.y = TREE_TOP + 0.15;
     tree.add(star);
 
@@ -122,18 +177,22 @@ const tree = {
     const thumbs = new THREE.Group();
     tree.add(thumbs);
 
-    // 树下小礼物
+    // 树下小礼物：不同花纹的包装纸 + 缎带蝴蝶结
     const small = new THREE.Group();
-    [[1.4, 0.9, 0x2b59c3, 0.45], [-1.5, 0.7, 0xe8b84a, 0.38], [0.2, 1.7, 0xdfe6f0, 0.32], [-0.7, -1.5, 0xc8102e, 0.4]].forEach(([x, z, c, sz]) => {
+    [[1.45, 0.95, 0x1d3f7a, 0.45, 'dots', 0xd9a441], [-1.55, 0.7, 0xf1e6d2, 0.38, 'stripes', 0xb3122b], [0.25, 1.75, 0x14513a, 0.32, 'flakes', 0xd9a441], [-0.7, -1.5, 0xa50f25, 0.4, 'dots', 0xf1e6d2]].forEach(([x, z, c, sz, pat, rc], i) => {
       const g = new THREE.Group();
-      const b = new THREE.Mesh(new THREE.BoxGeometry(sz * 2, sz * 1.6, sz * 2), new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }));
+      const ink = pat === 'stripes' ? '#b3122b' : '#e6bd66';
+      const b = new THREE.Mesh(new RoundedBoxGeometry(sz * 2, sz * 1.6, sz * 2, 2, 0.03), M.wrap(c, pat, ink, 1));
       b.position.y = sz * 0.8;
       b.castShadow = true;
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(sz * 2.05, sz * 1.62, sz * 0.35), c === 0xe8b84a ? mat.red() : mat.gold());
-      rib.position.y = sz * 0.8;
-      g.add(b, rib);
+      b.receiveShadow = true;
+      const rib = M.satin(rc);
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(sz * 2.03, sz * 1.62, sz * 0.3), rib);
+      const r2 = new THREE.Mesh(new THREE.BoxGeometry(sz * 0.3, sz * 1.62, sz * 2.03), rib);
+      r1.position.y = r2.position.y = sz * 0.8;
+      g.add(b, r1, r2, makeBow(sz * 2, rib, sz * 1.6));
       g.position.set(x, 0, z);
-      g.rotation.y = rand() * 3;
+      g.rotation.y = rand() * 3 + i;
       small.add(g);
     });
     group.add(small);
@@ -187,6 +246,7 @@ const tree = {
         star.rotation.y = now * 0.8;
         star.visible = ps > 0;
         warm.intensity = 9 * seg(T, 2.4, 4.2);
+        glints(now, 0.4 + 0.6 * seg(T, 1, 3));
       },
     };
   },

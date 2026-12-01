@@ -154,6 +154,8 @@ function frame() {
   } else controls.update();
 
   sparks.update(now);
+  stage.tick(now);
+  stage.bokeh.update(now, t === null ? 0.5 : 0.5 + 0.5 * seg(T, 1.5, 3.5));
   stage.world.rotation.y += (tilt.y - stage.world.rotation.y) * 0.08;
   stage.world.rotation.x += (tilt.x - stage.world.rotation.x) * 0.08;
 
