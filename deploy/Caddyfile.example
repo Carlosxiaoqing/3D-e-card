@@ -1,0 +1,9 @@
+# 服务器上已经用 Caddy 占着 80/443 时，用它代替 nginx：
+# 把下面这段追加到 /etc/caddy/Caddyfile，然后 sudo systemctl reload caddy。
+# Caddy 会自动申请和续期 HTTPS 证书（前提是域名已经解析到这台服务器）。
+card.example.com {
+    request_body {
+        max_size 80MB
+    }
+    reverse_proxy 127.0.0.1:3080
+}

@@ -89,6 +89,17 @@ bash deploy/setup.sh      # 再跑一次，启动服务（pm2 守护、开机自
 
 更新代码：`cd /opt/3d-e-card && bash deploy/setup.sh`。
 
+### 服务器上已有 Caddy 网站时
+
+如果 80/443 已经被 Caddy 占用（比如同一台服务器上还跑着别的网站），不要装 nginx，按下面做：
+
+1. 单独装 Node 22 到 `/opt/node22`（从 `https://registry.npmmirror.com/-/binary/node/v22.12.0/node-v22.12.0-linux-x64.tar.xz` 解压过去），不动系统自带的 node。
+2. 拉代码到 `/opt/3d-e-card`，`PATH=/opt/node22/bin:$PATH npm ci && npm run build`，`cp .env.example .env` 后把 `PORT` 改成一个空闲端口（如 `3080`），填好其余项。
+3. 用 `deploy/3d-e-card.service` 交给 systemd 守护、开机自启。
+4. 把 `deploy/Caddyfile.example` 里的那段（改成你的域名）追加到 `/etc/caddy/Caddyfile`，`sudo systemctl reload caddy`，证书自动申请。
+
+更新代码：`cd /opt/3d-e-card && git pull && PATH=/opt/node22/bin:$PATH npm ci && PATH=/opt/node22/bin:$PATH npm run build && sudo systemctl restart 3d-e-card`。
+
 **备份**：所有贺卡和照片都在 `data/` 目录，建议在轻量服务器控制台开自动快照，或定期把 `data/` 打包下载。
 
 ### 只要通用模板、不要工作台
