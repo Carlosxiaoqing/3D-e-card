@@ -4,8 +4,8 @@ import { SONGS } from '../engine/music.js';
 import { makeContactShadow, makeGround } from '../engine/stage.js';
 import { M, makeGlints } from '../engine/materials.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { easeOutBack, easeOutBounce, easeOutCubic, glow, pop, seg } from '../engine/util.js';
-import { addPineRing, makeBow, makeGiftBox, makeLightString, mat } from './common.js';
+import { easeInOutCubic, easeOutBack, easeOutBounce, easeOutCubic, glow, pop, seg } from '../engine/util.js';
+import { addPineRing, makeBow, makeGiftBox, makeLightString, makePine, mat } from './common.js';
 
 const XMAS_LOOK = {
   sky: [0x050b1f, 0x10224d, 0x2a3f73], fog: 0x0d1a3a,
@@ -30,7 +30,225 @@ const XMAS_TEXTS = {
   stampValue: 'Noël',
 };
 
-// ---------- 1. 礼盒圣诞树 ----------
+
+// ---------- 雪夜小镇（短片版圣诞礼盒的布景） ----------
+const LANE = Math.PI / 2; // 小路沿 +z 方向通到广场
+const inLane = (a, w) => Math.abs(Math.atan2(Math.sin(a - LANE), Math.cos(a - LANE))) < w;
+
+function makeWindowTex() {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 80;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 46, 4, 32, 40, 52);
+  grd.addColorStop(0, '#fff1c8'); grd.addColorStop(0.5, '#ffc46e'); grd.addColorStop(1, '#c7702a');
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 80);
+  g.fillStyle = '#2b1a12';
+  g.fillRect(29, 0, 6, 80); g.fillRect(0, 36, 64, 6);
+  g.lineWidth = 6; g.strokeStyle = '#3a261a'; g.strokeRect(0, 0, 64, 80);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeHouse(rand, mats) {
+  const h = new THREE.Group();
+  const w = 2.6 + rand() * 1.4, d = 2.4 + rand() * 0.6, wall = 1.8 + rand() * 1.0, roofH = 1.1 + rand() * 0.6;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, wall, d), mats.walls[Math.floor(rand() * mats.walls.length)]);
+  body.position.y = wall / 2;
+  body.castShadow = body.receiveShadow = true;
+  h.add(body);
+  // 人字形屋顶 + 屋顶积雪
+  const tri = new THREE.Shape();
+  tri.moveTo(-w / 2 - 0.25, 0); tri.lineTo(w / 2 + 0.25, 0); tri.lineTo(0, roofH); tri.closePath();
+  const roofGeo = new THREE.ExtrudeGeometry(tri, { depth: d + 0.4, bevelEnabled: false });
+  roofGeo.translate(0, 0, -(d + 0.4) / 2);
+  const roof = new THREE.Mesh(roofGeo, mats.roofs[Math.floor(rand() * mats.roofs.length)]);
+  roof.position.y = wall;
+  h.add(roof);
+  const snowGeo = roofGeo.clone();
+  const snow = new THREE.Mesh(snowGeo, mats.snow);
+  snow.scale.set(1.02, 0.55, 1.01);
+  snow.position.y = wall + roofH * 0.47;
+  h.add(snow);
+  // 烟囱
+  const ch = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.9, 0.35), mats.brick);
+  ch.position.set(w * 0.22, wall + roofH * 0.7, -d * 0.15);
+  h.add(ch);
+  // 窗户（大多亮着）和门
+  const winGeo = new THREE.PlaneGeometry(0.5, 0.62);
+  const nW = Math.max(2, Math.floor(w / 1.1));
+  for (let i = 0; i < nW; i++) {
+    const lit = rand() < 0.8;
+    const m = new THREE.Mesh(winGeo, lit ? mats.window : mats.dark);
+    m.position.set(-w / 2 + (i + 0.5) * (w / nW), wall * 0.62, d / 2 + 0.01);
+    h.add(m);
+  }
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.1), mats.door);
+  door.position.set(w * 0.3 * (rand() < 0.5 ? -1 : 1), 0.55, d / 2 + 0.012);
+  if (wall > 2.2) door.position.x = 0;
+  h.add(door);
+  // 门上的花环
+  const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.05, 6, 16), mats.wreath);
+  wreath.position.set(door.position.x, 1.25, d / 2 + 0.05);
+  h.add(wreath);
+  return h;
+}
+
+function makeLamp(mats) {
+  const g = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 2.6, 8), mats.iron);
+  post.position.y = 1.3;
+  const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.28), mats.lampGlow);
+  lantern.position.y = 2.75;
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.18, 4), mats.iron);
+  cap.position.y = 3.02;
+  cap.rotation.y = Math.PI / 4;
+  const halo = new THREE.Sprite(mats.halo);
+  halo.scale.setScalar(1.3);
+  halo.position.y = 2.75;
+  g.add(post, lantern, cap, halo);
+  return g;
+}
+
+function makeVillage(group, rand) {
+  const haloTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'); const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(255,214,150,0.8)'); grd.addColorStop(0.35, 'rgba(255,180,90,0.22)'); grd.addColorStop(1, 'rgba(255,160,60,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const mats = {
+    walls: [0x8c3b2e, 0xd8cbb4, 0x5d6b78, 0xb98a5e, 0x6e4a3a].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 })),
+    roofs: [0x3a2c2a, 0x2d3a46, 0x4a2622].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 })),
+    snow: new THREE.MeshStandardMaterial({ color: 0xe8eef8, roughness: 0.95 }),
+    brick: new THREE.MeshStandardMaterial({ color: 0x5a3328, roughness: 0.95 }),
+    window: new THREE.MeshBasicMaterial({ map: makeWindowTex(), color: new THREE.Color(1.6, 1.4, 1.1), toneMapped: false }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 0.3, metalness: 0.4 }),
+    door: new THREE.MeshStandardMaterial({ color: 0x4a2a1c, roughness: 0.7 }),
+    wreath: new THREE.MeshStandardMaterial({ color: 0x1f5a35, roughness: 0.8 }),
+    iron: new THREE.MeshStandardMaterial({ color: 0x1c1c20, roughness: 0.5, metalness: 0.6 }),
+    lampGlow: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.7, 1.0), toneMapped: false }),
+    halo: new THREE.SpriteMaterial({ map: haloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+  };
+  // 一圈房子围着广场，+z 方向留出一条小路
+  for (let a = 0; a < Math.PI * 2; a += 0.33 + rand() * 0.08) {
+    if (inLane(a, 0.32)) continue;
+    const r = 24 + rand() * 4;
+    const h = makeHouse(rand, mats);
+    h.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    h.lookAt(0, 0, 0);
+    group.add(h);
+  }
+  // 小路两边再排几栋，镜头沿路滑进来时有东西从两边掠过
+  [[-5.2, 31], [5.4, 29], [-5.6, 37], [5.2, 36]].forEach(([x, z]) => {
+    const h = makeHouse(rand, mats);
+    h.position.set(x, 0, z);
+    h.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+    group.add(h);
+  });
+  // 教堂：广场对面，高高的尖顶
+  const church = new THREE.Group();
+  const nave = new THREE.Mesh(new THREE.BoxGeometry(4.5, 4, 6), mats.walls[1]);
+  nave.position.y = 2;
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(1.8, 7, 1.8), mats.walls[1]);
+  tower.position.set(0, 3.5, 3.4);
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(1.4, 4, 4), mats.roofs[1]);
+  spire.position.set(0, 9, 3.4);
+  spire.rotation.y = Math.PI / 4;
+  const rose = new THREE.Mesh(new THREE.CircleGeometry(0.55, 20), mats.window);
+  rose.position.set(0, 5.2, 4.31);
+  church.add(nave, tower, spire, rose);
+  church.position.set(0, 0, -31);
+  group.add(church);
+  // 路灯：沿小路两边 + 广场一圈
+  const lamps = [];
+  [13, 17.5, 22, 26.5, 31].forEach((z, i) => [-2.4, 2.4].forEach((x) => {
+    const l = makeLamp(mats);
+    l.position.set(x + (i % 2 ? 0.1 : -0.1), 0, z);
+    group.add(l);
+    lamps.push(l);
+  }));
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.2;
+    if (inLane(a, 0.3)) continue;
+    const l = makeLamp(mats);
+    l.position.set(Math.cos(a) * 12.5, 0, Math.sin(a) * 12.5);
+    group.add(l);
+    lamps.push(l);
+  }
+  // 小路上被踩实的雪
+  const lane = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 36), new THREE.MeshStandardMaterial({ color: 0x8e98ae, roughness: 1, transparent: true, opacity: 0.55 }));
+  lane.rotation.x = -Math.PI / 2;
+  lane.position.set(0, 0.015, 22);
+  group.add(lane);
+  // 两盏暖光照亮小路
+  [12, 22].forEach((z) => {
+    const pl = new THREE.PointLight(0xffb870, 6, 9, 1.6);
+    pl.position.set(0, 2.6, z);
+    group.add(pl);
+  });
+  // 松树：广场和房子之间，避开小路
+  for (let i = 0; i < 18; i++) {
+    let a = rand() * Math.PI * 2;
+    if (inLane(a, 0.5)) a += 1.2;
+    const r = 15 + rand() * 7;
+    const p = makePine(1.1 + rand() * 1.1);
+    p.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    group.add(p);
+  }
+  // 屋子后面再来一圈远山似的松林
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * Math.PI * 2 + rand() * 0.1;
+    if (inLane(a, 0.15)) continue;
+    const p = makePine(2 + rand() * 1.5);
+    const r = 34 + rand() * 8;
+    p.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    group.add(p);
+  }
+  // 路灯离镜头太近会挡住礼物：靠近机位的那几盏先藏起来
+  return {
+    hideNear(cam) {
+      // 灯在镜头和广场中心之间、离视线不到 2 米，或者就在镜头边上
+      const L = Math.hypot(cam.x, cam.z) || 1;
+      for (const l of lamps) {
+        const px = l.position.x, pz = l.position.z;
+        const u = Math.min(1, Math.max(0, (px * cam.x + pz * cam.z) / (L * L)));
+        const off = Math.hypot(px - cam.x * u, pz - cam.z * u);
+        l.visible = !((u > 0.15 && off < 2.0) || Math.hypot(px - cam.x, pz - cam.z) < 3.2);
+      }
+    },
+  };
+}
+
+// ---------- 1. 礼盒圣诞树（短片版） ----------
+// 片头：航拍小镇 → 沿小路滑进广场 → 礼物特写，OFF 秒时礼物被拆开
+const OFF = 6.0;
+const lerp3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+function filmCamera(T) {
+  if (T < 3.0) {
+    const u = easeInOutCubic(seg(T, 0, 3.0));
+    const ang = -0.55 + 0.4 * u;
+    const r = 44 - 14 * u, y = 24 - 10 * u;
+    return { pos: [Math.cos(LANE + ang) * r, y, Math.sin(LANE + ang) * r], look: [0, 1.5 - 0.3 * u, 0], fade: Math.max(1 - seg(T, 0, 0.8), seg(T, 2.7, 3.0)) };
+  }
+  if (T < 5.6) {
+    const u = easeInOutCubic(seg(T, 3.0, 5.6));
+    const p = lerp3([0.9, 1.9, 34], [0.25, 1.35, 7.2], u);
+    p[0] += Math.sin(T * 1.3) * 0.12;
+    p[1] += Math.sin(T * 2.6) * 0.03;
+    return { pos: p, look: lerp3([0, 1.4, 0], [0, 0.95, 0], u), fade: Math.max(1 - seg(T, 3.0, 3.35), seg(T, 5.35, 5.6)) };
+  }
+  const Tt = Math.max(0, T - OFF);
+  return {
+    pc: easeInOutCubic(seg(Tt, 1.0, 4.8)),
+    elev: 0.14 + 0.2 * easeInOutCubic(seg(Tt, 0.8, 4.6)),
+    orbit: -0.3 + 0.8 * easeInOutCubic(seg(Tt, 0.3, 4.8)) - 0.25 * (1 - seg(T, 5.6, OFF)),
+    dist: 1 - 0.08 * Math.sin(seg(Tt, 0, 1.4) * Math.PI),
+    fade: 1 - seg(T, 5.6, 5.9),
+  };
+}
+
 const tree = {
   id: 'xmas-tree',
   festival: 'christmas',
@@ -41,33 +259,51 @@ const tree = {
   song: SONGS.jingle,
   palette: XMAS_PALETTE,
   texts: { ...XMAS_TEXTS, hint: '轻点，拆开礼物', switchHint: '点圣诞树或照片切换', stampText: '圣诞夜礼盒', defaultMessage: '愿圣诞的灯火照亮你的每一天，\n新的一年平安喜乐，万事顺意。' },
-  timing: { cameraFrom: 1, cameraTo: 4, orbit: 0.35, photoAt: 4.2, cardAt: 5.2 },
+  timing: {
+    cameraTo: OFF + 4.8, photoAt: OFF + 4.9, cardAt: OFF + 6.2,
+    camera: filmCamera,
+    film: {
+      until: OFF + 0.3,
+      skipTo: OFF - 0.45,
+      captions: [
+        { from: 0.8, to: 2.8, text: '这一年的最后一场雪' },
+        { from: 3.4, to: 5.5, text: '{from} 给你留了一份礼物' },
+      ],
+    },
+  },
   photoSpot: { pos: [2.55, 1.6, 1.6], rotY: -0.35 },
   tapBurst: [0, 5.6, 0],
-  build({ group, rand }) {
+  build({ group, rand, stage }) {
     const ground = makeGround('snow');
     ground.material = M.snow();
     group.add(ground);
     group.add(makeContactShadow(2.6, 0.5));
     const glints = makeGlints(group, rand);
-    addPineRing(group, rand, 26, 14, 26);
+    const village = makeVillage(group, rand);
     const box = makeGiftBox({ color: 0x9e0f24, pattern: 'stars' });
     group.add(box.group);
 
     const tree = new THREE.Group();
     group.add(tree);
     const TREE_BASE = 0.55, TREE_TOP = 5.4;
+    // 光点从 GROW0 秒开始沿螺旋往上，GROW1 秒到树顶；某个高度的枝叶在光点经过时张开
+    const GROW0 = 1.35, GROW1 = 3.5;
+    const growAt = (y) => GROW0 + (GROW1 - GROW0) * THREE.MathUtils.clamp((y - TREE_BASE) / (TREE_TOP - TREE_BASE), 0, 1);
     const tiers = [[2.2, 1.9, 1.4], [1.8, 1.7, 2.35], [1.4, 1.5, 3.25], [0.95, 1.3, 4.05], [0.55, 1.0, 4.75]];
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.9, 12), new THREE.MeshStandardMaterial({ color: 0x4a2f1c, roughness: 0.95 }));
-    trunk.position.y = 0.45;
+    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.3, 0.9, 12);
+    trunkGeo.translate(0, 0.45, 0);
+    const trunk = new THREE.Mesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x4a2f1c, roughness: 0.95 }));
     tree.add(trunk);
     // 内层实心锥体（深色），外面再插一圈圈枝叶
     const inner = new THREE.MeshStandardMaterial({ color: 0x0f3322, roughness: 0.9 });
-    tiers.forEach(([r, h, y]) => {
-      const m = new THREE.Mesh(new THREE.ConeGeometry(r * 0.86, h, 20), inner);
-      m.position.y = y;
+    const cones = tiers.map(([r, h, y]) => {
+      const g = new THREE.ConeGeometry(r * 0.86, h, 20);
+      g.translate(0, h / 2, 0); // 以底面为支点，长出来时从下往上
+      const m = new THREE.Mesh(g, inner);
+      m.position.y = y - h / 2;
       m.castShadow = true;
       tree.add(m);
+      return { m, y0: y - h / 2, y1: y + h / 2 };
     });
     const radiusAt = (y) => {
       let r = 0;
@@ -100,18 +336,28 @@ const tree = {
     const greens = [0x1f6b3e, 0x18573a, 0x2a7a47, 0x14492f, 0x2f8450].map((x) => new THREE.Color(x));
     const frost = new THREE.Color(0xdfeee8);
     twigs.forEach((t, i) => {
-      e.set(0, -t.a + Math.PI / 2, 0, 'YXZ');
-      e.x = t.tilt;
-      q.setFromEuler(e);
-      v.set(Math.cos(t.a) * t.r * 0.62, t.y, Math.sin(t.a) * t.r * 0.62);
-      sc.set(1, t.len, 1);
-      m4.compose(v, q, sc);
-      branch.setMatrixAt(i, m4);
+      t.ph = rand() * 6.28;
+      t.lag = rand() * 0.25;
       const c = greens[i % greens.length].clone();
       if (rand() < 0.1) c.lerp(frost, 0.3);
       branch.setColorAt(i, c);
     });
     tree.add(branch);
+    /** 枝条：u=0 收拢向上、很短；u=1 张开到位。之后随风轻轻摆 */
+    const setTwigs = (T, now) => {
+      twigs.forEach((t, i) => {
+        const u = easeOutBack(seg(T, growAt(t.y) + t.lag, growAt(t.y) + t.lag + 0.6));
+        const wind = Math.sin(now * 1.1 + t.a * 2 + t.y) * 0.03 + Math.sin(now * 2.3 + t.ph) * 0.012;
+        e.set(THREE.MathUtils.lerp(0.25, t.tilt, u) + wind * u, -t.a + Math.PI / 2, 0, 'YXZ');
+        q.setFromEuler(e);
+        v.set(Math.cos(t.a) * t.r * 0.62, t.y, Math.sin(t.a) * t.r * 0.62);
+        const k = Math.max(0.001, u);
+        sc.set(k, t.len * k, k);
+        m4.compose(v, q, sc);
+        branch.setMatrixAt(i, m4);
+      });
+      branch.instanceMatrix.needsUpdate = true;
+    };
 
     const spiral = (f, turns = 6.5) => {
       const y = TREE_BASE + 0.25 + f * (TREE_TOP - TREE_BASE - 0.9);
@@ -150,19 +396,49 @@ const tree = {
     const ballGeo = new THREE.SphereGeometry(0.16, 24, 18);
     const capGeo = new THREE.CylinderGeometry(0.035, 0.04, 0.05, 10);
     const capMat = M.gold();
+    // 每个彩球挂在一个支点上：挂上去时从上方落下，像钟摆一样晃几下，之后随风轻摆
+    const ornaments = [];
     for (let i = 0; i < 44; i++) {
       const y = TREE_BASE + 0.45 + rand() * 3.8;
       const a = rand() * Math.PI * 2;
       const r = radiusAt(y) * 0.98 + 0.08;
       const sz = 0.75 + rand() * 0.5 - (y - 1) * 0.06;
+      const pivot = new THREE.Group();
+      pivot.position.set(Math.cos(a) * r, y + 0.05, Math.sin(a) * r);
+      pivot.rotation.y = -a;
       const ball = new THREE.Mesh(ballGeo, ballMats[i % ballMats.length]);
-      ball.position.set(Math.cos(a) * r, y - 0.12, Math.sin(a) * r);
+      ball.position.y = -0.17 * sz;
       ball.scale.setScalar(sz);
       const cap = new THREE.Mesh(capGeo, capMat);
       cap.position.y = 0.165;
       ball.add(cap);
-      tree.add(ball);
+      pivot.add(ball);
+      tree.add(pivot);
+      ornaments.push({ pivot, ball, at: growAt(y) + 0.35 + rand() * 0.5, ph: rand() * 6.28, sz });
     }
+
+    // 画树的金色光点和它的拖尾
+    const sparkMat = new THREE.MeshBasicMaterial({ color: glow(0xffd27a, 3.2), toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const sparkGeo = new THREE.SphereGeometry(0.07, 10, 8);
+    const trail = [];
+    for (let i = 0; i < 26; i++) {
+      const m = new THREE.Mesh(sparkGeo, sparkMat.clone());
+      m.visible = false;
+      tree.add(m);
+      trail.push(m);
+    }
+    const sparkLight = new THREE.PointLight(0xffc870, 0, 4, 1.5);
+    tree.add(sparkLight);
+
+    // 枝头偶尔掉一小撮雪
+    const puffGeo = new THREE.BufferGeometry();
+    const PUFF = 90;
+    puffGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PUFF * 3), 3));
+    const puffs = new THREE.Points(puffGeo, new THREE.PointsMaterial({ color: 0xf4f7ff, size: 0.05, transparent: true, opacity: 0.9, depthWrite: false }));
+    tree.add(puffs);
+    const puffState = [];
+    for (let i = 0; i < 6; i++) puffState.push({ t0: -10, x: 0, y: 0, z: 0, seeds: Array.from({ length: PUFF / 6 }, () => [rand() - 0.5, rand() - 0.5, rand()]) });
+    let nextPuff = 0;
 
     // 树顶星：金属金 + 发光核心
     const star = new THREE.Group();
@@ -200,6 +476,7 @@ const tree = {
       g.add(b, r1, r2, makeBow(sz * 2, rib, sz * 1.6));
       g.position.set(x, 0, z);
       g.rotation.y = rand() * 3 + i;
+      g.userData.ry = g.rotation.y;
       small.add(g);
     });
     group.add(small);
@@ -226,33 +503,117 @@ const tree = {
           thumbs.add(card);
         });
       },
-      update(T, now, opened) {
+      update(T0, now) {
+        if (T0 > OFF - 0.45) village.hideNear(stage.camera.position);
+        else village.hideNear({ x: 0, z: 1e4 });
+        // 片头的 OFF 秒里礼物还没拆；之后的动作都按拆开后的时间算
+        const T = T0 < OFF ? -1 : T0 - OFF;
+        const opened = T >= 0;
         box.update(T, now, opened);
-        const pt = seg(T, 1.15, 2.6);
-        const sc = pt > 0 ? pop(easeOutBack(pt)) : 0.001;
-        tree.scale.setScalar(sc);
-        tree.visible = pt > 0;
-        tree.rotation.y = (1 - easeOutCubic(pt)) * -2.4;
-        small.children.forEach((g, i) => {
-          const p = easeOutBack(seg(T, 2.3 + i * 0.12, 2.8 + i * 0.12));
-          g.scale.setScalar(pop(p));
-          g.visible = p > 0;
+        const growing = T > GROW0 - 0.2;
+        tree.visible = growing;
+        // 树干先冒出来，然后每层的内锥从下往上长
+        trunk.scale.set(1, Math.max(0.001, easeOutCubic(seg(T, GROW0 - 0.25, GROW0 + 0.2))), 1);
+        cones.forEach(({ m, y0, y1 }) => {
+          const k = easeOutCubic(seg(T, growAt(y0) - 0.05, growAt(y1) + 0.15));
+          m.scale.set(Math.max(0.001, k), Math.max(0.001, k), Math.max(0.001, k));
         });
+        if (growing) setTwigs(T, now);
+
+        // 光点沿珠串的螺旋往上，身后留下金色珠串；彩灯跟在后面一颗颗亮
+        const f = easeInOutCubic(seg(T, GROW0, GROW1));
+        const live = T > GROW0 && T < GROW1 + 0.6;
+        const fade = 1 - seg(T, GROW1, GROW1 + 0.6);
+        trail.forEach((m, i) => {
+          const fi = f - i * 0.006;
+          m.visible = live && fi > 0;
+          if (!m.visible) return;
+          const p = spiral(fi, 3.2);
+          m.position.set(p.x * 1.05, p.y - 0.15, p.z * 1.05);
+          m.scale.setScalar((1 - i / trail.length) * 1.1 + 0.1);
+          m.material.opacity = (1 - i / trail.length) * fade;
+        });
+        if (live) {
+          sparkLight.position.copy(trail[0].position);
+          sparkLight.intensity = 3 * fade;
+        } else sparkLight.intensity = 0;
+        beads.count = Math.floor(BEADS * f);
         for (let i = 0; i < N; i++) {
-          const on = seg(T, 2.4 + (i / N) * 1.6, 2.55 + (i / N) * 1.6);
-          col.copy(lb[i].c).multiplyScalar(0.25 + on * (0.65 + 0.35 * Math.sin(now * 3 + lb[i].ph)) * 2.4);
+          const on = seg(T, GROW0 + 0.4 + (i / N) * (GROW1 - GROW0), GROW0 + 0.55 + (i / N) * (GROW1 - GROW0));
+          // 亮起那一下先闪亮再回落，之后沿灯串慢慢流动
+          const flash = on > 0 && on < 1 ? 1.6 : 1;
+          const chase = 0.7 + 0.3 * Math.sin(now * 2.2 - i * 0.35) * Math.sin(now * 0.7 + lb[i].ph);
+          col.copy(lb[i].c).multiplyScalar(0.06 + on * chase * 2.3 * flash);
           lights.setColorAt(i, col);
+          // 还没轮到的灯泡藏起来，免得悬在空中
+          const vis = on > 0 ? 1 : 0;
+          if (lb[i].vis !== vis) {
+            lb[i].vis = vis;
+            m4.makeScale(vis + 0.0001, vis + 0.0001, vis + 0.0001).setPosition(spiral(i / N));
+            lights.setMatrixAt(i, m4);
+            lights.instanceMatrix.needsUpdate = true;
+          }
         }
         lights.instanceColor.needsUpdate = true;
+
+        // 彩球：从上方落到挂钩上，钟摆晃几下，之后随风轻摆
+        ornaments.forEach((o) => {
+          const t = T - o.at;
+          o.pivot.visible = t > 0;
+          if (t <= 0) return;
+          const d = easeOutCubic(seg(t, 0, 0.35));
+          o.ball.position.y = -0.17 * o.sz + (1 - d) * 0.9;
+          o.ball.scale.setScalar(o.sz * Math.min(1, t / 0.15));
+          const swing = t > 0.3 ? 0.55 * Math.exp(-(t - 0.3) * 2.6) * Math.sin((t - 0.3) * 9) : 0;
+          o.pivot.rotation.z = swing + Math.sin(now * 1.3 + o.ph) * 0.05;
+          o.pivot.rotation.x = Math.sin(now * 0.9 + o.ph * 2) * 0.03;
+        });
+
         thumbs.children.forEach((c, i) => {
-          const p = easeOutBack(seg(T, 3.0 + i * 0.15, 3.4 + i * 0.15));
+          const p = easeOutBack(seg(T, 3.2 + i * 0.15, 3.6 + i * 0.15));
           c.scale.setScalar(pop(p));
         });
-        const ps = easeOutBack(seg(T, 3.9, 4.5));
-        star.scale.setScalar(pop(ps) * (1 + 0.06 * Math.sin(now * 2.5)));
-        star.rotation.y = now * 0.8;
-        star.visible = ps > 0;
-        warm.intensity = 9 * seg(T, 2.4, 4.2);
+
+        // 星星：从高处旋转着落到树顶，落地压一下，金光闪一次
+        const STAR_AT = GROW1 + 0.25;
+        const ps = seg(T, STAR_AT, STAR_AT + 0.8);
+        const land = Math.max(0, T - (STAR_AT + 0.8));
+        star.visible = T > STAR_AT;
+        star.position.y = TREE_TOP + 0.15 + (1 - easeOutCubic(ps)) * 3.2;
+        star.rotation.y = (1 - easeOutCubic(ps)) * 9 + now * 0.4;
+        const sq = land > 0 ? Math.sin(Math.min(land, 0.3) / 0.3 * Math.PI) * 0.18 : 0;
+        star.scale.set(1 + sq * 0.6, 1 - sq, 1 + sq * 0.6);
+        starMat.emissiveIntensity = 1.2 + (land > 0 ? 3 * Math.exp(-land * 4) : 0);
+        warm.intensity = 9 * seg(T, GROW0 + 0.5, STAR_AT + 1);
+
+        // 树下的小礼物：一个接一个从天上掉下来，转着落地弹一下
+        small.children.forEach((g, i) => {
+          const t = seg(T, GROW1 + 0.5 + i * 0.22, GROW1 + 1.25 + i * 0.22);
+          g.visible = t > 0;
+          g.position.y = (1 - easeOutBounce(t)) * 3.5;
+          g.rotation.y = g.userData.ry + (1 - easeOutCubic(t)) * 3;
+        });
+
+        // 拆完以后：枝头偶尔掉一撮雪
+        if (T > GROW1 + 2 && now > nextPuff) {
+          nextPuff = now + 1.2 + Math.random() * 2.2;
+          const ps2 = puffState.find((p) => now - p.t0 > 1.6);
+          if (ps2) {
+            const tw = twigs[Math.floor(Math.random() * twigs.length)];
+            Object.assign(ps2, { t0: now, x: Math.cos(tw.a) * tw.r * 0.9, y: tw.y + 0.05, z: Math.sin(tw.a) * tw.r * 0.9 });
+          }
+        }
+        const pa = puffGeo.attributes.position;
+        let k = 0;
+        puffState.forEach((p) => {
+          const t = now - p.t0;
+          p.seeds.forEach(([sx, sz, sv]) => {
+            if (t < 1.6) pa.setXYZ(k, p.x + sx * 0.25 * t, p.y - (0.6 + sv) * t * t * 1.6, p.z + sz * 0.25 * t);
+            else pa.setXYZ(k, 0, -50, 0);
+            k++;
+          });
+        });
+        pa.needsUpdate = true;
         glints(now, 0.25 + 0.35 * seg(T, 1, 3));
       },
     };

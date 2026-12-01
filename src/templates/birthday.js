@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SONGS } from '../engine/music.js';
 import { makeContactShadow, makeGround } from '../engine/stage.js';
 import { M } from '../engine/materials.js';
-import { easeOutBack, easeOutCubic, glow, makeRand, pop, seg, textTexture } from '../engine/util.js';
+import { easeInOutCubic, easeOutBack, easeOutBounce, easeOutCubic, glow, makeRand, pop, seg, textTexture } from '../engine/util.js';
 import { mat } from './common.js';
 
 const LOOK = {
@@ -91,7 +91,16 @@ const cake = {
     stampText: '生日蛋糕',
     defaultMessage: '生日快乐！\n愿你眼里有光，心里有爱，新的一岁万事顺遂。',
   },
-  timing: { cameraFrom: 1.0, cameraTo: 3.8, orbit: 0.3, weatherFrom: 2.4, photoAt: 3.4, cardAt: 4.8 },
+  timing: {
+    cameraTo: 5.0, photoAt: 4.8, cardAt: 6.4,
+    // 运镜：贴近罩子 → 罩子揭开时抬高、绕到另一侧看蜡烛一根根点亮 → 拉远看全景
+    camera: (T) => ({
+      pc: easeInOutCubic(seg(T, 0.9, 5.0)),
+      elev: 0.12 + 0.2 * easeInOutCubic(seg(T, 0.4, 4.6)),
+      orbit: 0.45 - 0.75 * easeInOutCubic(seg(T, 0.3, 5.0)),
+      dist: 1 - 0.1 * Math.sin(seg(T, 0, 1.2) * Math.PI),
+    }),
+  },
   photoSpot: { pos: [2.3, 2.1, 1.0], rotY: -0.35, scale: 0.8 },
   build({ group, rand, sparks, music }) {
     const floor = makeGround('gloss', 0x1e0f1a);
@@ -99,17 +108,17 @@ const cake = {
     group.add(floor);
     group.add(makeContactShadow(2.8, 0.6));
     // 背后一帘暖色串灯
-    const fairy = new THREE.Group();
-    const fc = [0xffd9a0, 0xffe9c4, 0xffc0d0];
-    const bulbGeo = new THREE.SphereGeometry(0.035, 8, 6);
+    const fc = [0xffd9a0, 0xffe9c4, 0xffc0d0].map((c) => new THREE.Color(c));
+    const bulbs = [];
     for (let i = 0; i < 26; i++) {
       const x = -6.5 + i * 0.52 + (rand() - 0.5) * 0.15, len = 3 + rand() * 3.5;
-      for (let j = 0; j < len / 0.42; j++) {
-        const b = new THREE.Mesh(bulbGeo, new THREE.MeshBasicMaterial({ color: glow(fc[(i + j) % 3], 2.2), toneMapped: false }));
-        b.position.set(x, 7.2 - j * 0.42 - Math.sin(x) * 0.1, -5.5 - Math.cos(i) * 0.3);
-        fairy.add(b);
-      }
+      for (let j = 0; j < len / 0.42; j++) bulbs.push({ x, y: 7.2 - j * 0.42 - Math.sin(x) * 0.1, z: -5.5 - Math.cos(i) * 0.3, c: fc[(i + j) % 3], j, ph: rand() * 6.28 });
     }
+    const fairy = new THREE.InstancedMesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ toneMapped: false }), bulbs.length);
+    bulbs.forEach((b, i) => {
+      fairy.setMatrixAt(i, new THREE.Matrix4().makeTranslation(b.x, b.y, b.z));
+      fairy.setColorAt(i, new THREE.Color(0, 0, 0));
+    });
     group.add(fairy);
 
     // 圆桌 + 丝绒桌布 + 陶瓷蛋糕盘
@@ -145,6 +154,7 @@ const cake = {
     const rosette = rosetteGeometry();
     const pearlMat = M.glossy(0xfff4e6, 0.6);
     const pearlGeo = new THREE.SphereGeometry(0.042, 12, 10);
+    const rosettes = [];
     const tier = (r, h, y, color, glazeColor) => {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 64), M.cream(color));
       m.position.y = y + h / 2;
@@ -166,6 +176,7 @@ const cake = {
         ro.position.set(Math.cos(a) * r * 0.88, y + h + 0.01, Math.sin(a) * r * 0.88);
         ro.rotation.y = a * 3;
         cakeG.add(ro);
+        rosettes.push({ m: ro, at: (y > 0.3 ? 1.75 : 1.25) + (i / n) * 0.7 });
       }
       // 底边一圈珍珠糖
       const pn = Math.round(r * 34);
@@ -186,9 +197,11 @@ const cake = {
     berryGeo.computeVertexNormals();
     const berryMat = M.glaze(0xc8102e);
     const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f8a3a, roughness: 0.6 });
+    const berries = [];
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2 + 0.2;
       const berry = new THREE.Group();
+      berries.push(berry);
       const bm = new THREE.Mesh(berryGeo, berryMat);
       bm.scale.y = 1.3;
       bm.rotation.x = Math.PI;
@@ -225,6 +238,7 @@ const cake = {
       c.position.set(x, topY + 0.23, z);
       c.castShadow = true;
       cakeG.add(c);
+      const stick = c;
       const wick = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.05, 4), wickMat);
       wick.position.set(x, topY + 0.48, z);
       cakeG.add(wick);
@@ -234,7 +248,8 @@ const cake = {
       halo.scale.setScalar(0.32);
       f.add(halo);
       cakeG.add(f);
-      candles.push({ f, ph: rand() * 6 });
+      wick.userData.y = wick.position.y;
+      candles.push({ f, ph: rand() * 6, stick, wick, fy: f.position.y });
     }
     const candleLight = new THREE.PointLight(0xffa040, 0, 3.2, 1.4); // 照不到镜头前的纸卡
     candleLight.position.set(0, 2.9, 0.4);
@@ -263,6 +278,17 @@ const cake = {
     );
     txt.position.set(0, 3.75, 0);
     group.add(txt);
+    // 文字像被写出来一样从左往右出现：用一张左白右黑的渐变当透明度贴图，平移它
+    const wipe = (() => {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 1;
+      const g = c.getContext('2d'); const grd = g.createLinearGradient(0, 0, 256, 0);
+      grd.addColorStop(0, '#fff'); grd.addColorStop(0.47, '#fff'); grd.addColorStop(0.53, '#000'); grd.addColorStop(1, '#000');
+      g.fillStyle = grd; g.fillRect(0, 0, 256, 1);
+      const t = new THREE.CanvasTexture(c);
+      t.repeat.set(0.5, 1);
+      return t;
+    })();
+    txt.material.alphaMap = wipe;
 
     // 气球
     // 一半是金属箔气球，一半是奶油色乳胶气球
@@ -280,10 +306,11 @@ const cake = {
       str.position.y = -0.8;
       g.add(ball, str);
       group.add(g);
-      balloons.push({ g, x: (r2() - 0.5) * 7, z: -1.5 - r2() * 3, d: r2() * 1.5, v: 0.6 + r2() * 0.5, w: r2() * 6 });
+      balloons.push({ g, x: (r2() - 0.5) * 7, z: -1.5 - r2() * 3, d: r2() * 1.2, top: 4.2 + r2() * 3, w: r2() * 6 });
     }
 
-    let blownAt = -100;
+    let blownAt = -100, t0 = null;
+    const col = new THREE.Color();
     return {
       tapTargets: [],
       onTap(now) {
@@ -295,30 +322,62 @@ const cake = {
         sparks.burst(new THREE.Vector3(0, 1.8, 0), { start: now + 0.15, scale: 0.9, shape: 'sphere', color: [2.6, 2.4, 1.0] });
       },
       update(T, now, opened) {
-        // 罩子揭开
-        const pl = easeOutCubic(seg(T, 0.3, 1.4));
-        cloche.position.set(pl * -2.6, 1.3 + pl * 3.4 - pl * pl * 1.2, -pl * 1.4);
-        cloche.rotation.z = pl * 0.9;
+        // 罩子：载入时落下放稳；拆开时先晃一下蓄力，再被提起、向后上方甩出画面
+        if (t0 === null) t0 = now;
+        const drop = 1 - easeOutBounce(seg(now - t0, 0.2, 1.3));
+        const wob = T >= 0 && T < 0.45 ? Math.sin(T * 34) * 0.05 * (1 - T / 0.45) : 0;
+        const pl = seg(T, 0.4, 1.5);
+        const pe = easeInOutCubic(pl);
+        const stretch = T > 0.4 && T < 0.65 ? Math.sin(seg(T, 0.4, 0.65) * Math.PI) * 0.1 : 0;
+        cloche.position.set(-pe * 1.2, 1.3 + drop * 3 + pe * 6.5, -pe * 2.5);
+        cloche.rotation.set(-pe * 0.5, 0, wob + Math.sin(pl * Math.PI) * 0.35);
+        cloche.scale.set(1 - stretch * 0.3, 1 + stretch, 1 - stretch * 0.3);
         cloche.visible = pl < 1;
-        cloche.scale.setScalar(1 - seg(T, 1.0, 1.4) + 0.001);
-        if (!opened) cloche.position.y = 1.3 + Math.abs(Math.sin(now * 2)) * 0.03;
-        // 蜡烛依次点亮，吹灭后过一会重新点亮
-        const blown = now - blownAt < 4;
-        candles.forEach(({ f, ph }, i) => {
-          const lit = seg(T, 1.4 + i * 0.2, 1.6 + i * 0.2) * (blown ? Math.max(0, 1 - (now - blownAt) * 4) : 1);
-          f.visible = lit > 0.02;
-          const fl = 1 + Math.sin(now * 18 + ph) * 0.12 + Math.sin(now * 7 + ph) * 0.08;
-          f.scale.set(lit, fl * lit, lit);
+        // 裱花一朵朵挤出来
+        rosettes.forEach((r) => r.m.scale.setScalar(Math.max(0.001, easeOutBack(seg(T, r.at, r.at + 0.3)))));
+        // 草莓一颗颗掉到顶上弹一下
+        berries.forEach((b, i) => {
+          const t = seg(T, 2.1 + i * 0.1, 2.5 + i * 0.1);
+          b.visible = t > 0;
+          b.position.y = topY + 0.13 + (1 - easeOutBounce(t)) * 1.2;
         });
-        candleLight.intensity = 5 * seg(T, 1.4, 2.4) * (blown ? Math.max(0, 1 - (now - blownAt) * 4) : 1);
-        const pt = easeOutBack(seg(T, 2.4, 3.0));
-        txt.visible = pt > 0;
-        txt.scale.setScalar(pop(pt));
-        txt.position.y = 3.75 + Math.sin(now * 1.3) * 0.05;
+        // 蜡烛从蛋糕里升起来，然后一根根点亮：先窜高再稳住
+        const blown = now - blownAt < 4;
+        candles.forEach(({ f, ph, stick, wick, fy }, i) => {
+          const rise = easeOutBack(seg(T, 2.7 + i * 0.07, 3.1 + i * 0.07));
+          stick.scale.y = Math.max(0.001, rise);
+          stick.position.y = topY + 0.23 * rise;
+          wick.visible = rise > 0.95;
+          const ig = T - (3.3 + i * 0.22);
+          const lit = seg(ig, 0, 0.15) * (blown ? Math.max(0, 1 - (now - blownAt) * 4) : 1);
+          f.visible = lit > 0.02;
+          const flare = ig > 0 && ig < 0.5 ? 1 + Math.sin(seg(ig, 0, 0.5) * Math.PI) * 0.7 : 1;
+          const fl = 1 + Math.sin(now * 18 + ph) * 0.12 + Math.sin(now * 7 + ph) * 0.08;
+          f.scale.set(lit, fl * lit * flare, lit);
+          f.position.y = fy;
+          f.rotation.z = Math.sin(now * 3 + ph) * 0.08;
+        });
+        candleLight.intensity = 5 * seg(T, 3.3, 4.3) * (blown ? Math.max(0, 1 - (now - blownAt) * 4) : 1) * (0.92 + Math.sin(now * 13) * 0.05 + Math.sin(now * 7.3) * 0.03);
+        // 背后的串灯：从中间向两边一列列亮起来，之后像水波一样缓缓闪
+        bulbs.forEach((b, i) => {
+          const on = seg(T, 1.3 + Math.abs(b.x) * 0.16 + b.j * 0.02, 1.6 + Math.abs(b.x) * 0.16 + b.j * 0.02);
+          const tw = 0.75 + 0.25 * Math.sin(now * 1.6 - b.x * 0.6 + b.y * 0.4 + b.ph * 0.3);
+          col.copy(b.c).multiplyScalar(0.12 + on * 2.1 * tw);
+          fairy.setColorAt(i, col);
+        });
+        fairy.instanceColor.needsUpdate = true;
+        // 文字从左往右写出来
+        const pw = seg(T, 3.9, 5.0);
+        txt.visible = pw > 0;
+        wipe.offset.x = 0.5 - 0.5 * easeInOutCubic(pw) - 0.03;
+        txt.position.y = 3.75 + Math.sin(now * 1.3) * 0.04 + (1 - easeOutCubic(pw)) * -0.15;
+        // 气球：从桌子后面一个个升起来，停在空中轻轻晃
         balloons.forEach((b) => {
-          const t = T - 2.2 - b.d;
+          const t = seg(T, 2.0 + b.d, 4.6 + b.d);
           b.g.visible = t > 0;
-          b.g.position.set(b.x + Math.sin(now * 0.8 + b.w) * 0.3, (0.4 + Math.max(0, t) * b.v) % 12, b.z);
+          const bob = Math.sin(now * 0.9 + b.w) * 0.12;
+          b.g.position.set(b.x + Math.sin(now * 0.6 + b.w) * 0.2, THREE.MathUtils.lerp(-0.6, b.top, easeOutCubic(t)) + bob * t, b.z);
+          b.g.rotation.z = Math.sin(now * 0.7 + b.w) * 0.08 + (1 - t) * Math.sin(T * 3 + b.w) * 0.15;
         });
       },
     };

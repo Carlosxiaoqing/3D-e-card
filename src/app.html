@@ -205,6 +205,17 @@
   @media (min-aspect-ratio: 6/5) and (min-width: 700px) {
     #card { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); left: 0; right: 0; width: auto; margin-top: 0; padding-right: 0; }
   }
+  /* 短片片头：上下黑边 + 字幕 */
+  .bar { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 4; transition: height .9s cubic-bezier(.4,0,.2,1); pointer-events: none; }
+  .bar.top { top: 0; } .bar.bottom { bottom: 0; }
+  body.cinema .bar { height: 9vh; }
+  body.cinema .corner, body.cinema #sender { opacity: 0; }
+  #caption {
+    position: fixed; left: 0; right: 0; bottom: calc(9vh + 22px); z-index: 5; text-align: center; pointer-events: none;
+    font: 500 16px/1.6 var(--serif-cn); letter-spacing: 0.32em; color: rgba(246,242,232,0.9);
+    opacity: 0; transform: translateY(6px); transition: opacity 1s, transform 1s;
+  }
+  #caption.on { opacity: 1; transform: none; }
   #paper-hint {
     position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 28px);
     text-align: center; font: 500 14px/1 var(--serif-cn); letter-spacing: 0.2em; color: var(--snow-dim);
@@ -233,6 +244,8 @@
 
 <div id="counter-wrap" class="layer"><div id="counter" hidden></div></div>
 
+<div class="bar top"></div><div class="bar bottom"></div>
+<div id="caption"></div>
 <div id="paper-hint">轻点卡片，翻开</div>
 <div id="card" class="layer" aria-live="polite">
   <article class="letter">

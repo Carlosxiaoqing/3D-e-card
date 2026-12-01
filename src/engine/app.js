@@ -35,7 +35,10 @@ const clipGold = new THREE.MeshStandardMaterial({ color: 0xf0c25a, roughness: 0.
 
 let tpl, built, weather, display;
 let openedAt = null, handedOver = false, openBurstFired = false, photosShown = false;
-const clock = new THREE.Clock();
+const realClock = new THREE.Clock();
+// 录视频用：?capture=1 时由外部一帧一帧推进时间
+let manualTime = null;
+const clock = { getElapsedTime: () => (manualTime ?? realClock.getElapsedTime()) };
 
 async function loadTemplate(id) {
   tpl = TEMPLATES.find((t) => t.id === id) || TEMPLATES[0];
@@ -163,10 +166,19 @@ function frame() {
 
   // 镜头
   if (!handedOver) {
-    const pc = easeInOutCubic(seg(T, tm.cameraFrom ?? 1, tm.cameraTo ?? 4));
-    const target = stage.placeCamera(pc, t === null ? 0 : pc * (tm.orbit ?? 0.35));
+    let target;
+    if (tm.camera && t !== null) {
+      // 模板自己设计的运镜：返回 { pc, orbit, elev, dist }
+      const c = tm.camera(T);
+      target = c.pos ? stage.lookFrom(c.pos, c.look) : stage.placeCamera(c.pc, c.orbit ?? 0, c.elev ?? null, c.dist ?? 1);
+      stage.grade.uniforms.fade.value = c.fade ?? 0;
+    } else {
+      const pc = easeInOutCubic(seg(T, tm.cameraFrom ?? 1, tm.cameraTo ?? 4));
+      target = stage.placeCamera(pc, t === null ? 0 : pc * (tm.orbit ?? 0.35));
+    }
     if (T >= (tm.cameraTo ?? 4)) {
       handedOver = true;
+      stage.grade.uniforms.fade.value = 0;
       controls.target.copy(target);
       controls.enabled = true;
       controls.autoRotate = tm.autoRotate !== false;
@@ -185,6 +197,14 @@ function frame() {
   if (paper.presented && !paper.opened && T >= tm.cardAt + 4.5 && !params.has('noauto')) paper.open(now);
   const pc = paper.update(now, tilt);
   document.body.classList.toggle('is-opened', t !== null);
+  // 短片模式：片头加上下黑边和字幕
+  const film = !!tm.film && t !== null && T < tm.film.until;
+  document.body.classList.toggle('cinema', film);
+  const cap = film && (tm.film.captions || []).find((c) => T >= c.from && T < c.to);
+  const capEl = $('caption');
+  const capText = cap ? cap.text.replace('{from}', CONFIG.from).replace('{to}', CONFIG.to) : '';
+  if (capEl.dataset.text !== capText) { capEl.dataset.text = capText; if (capText) capEl.textContent = capText; }
+  capEl.classList.toggle('on', !!capText);
   document.body.classList.toggle('paper-waiting', pc.p > 0.9 && !paper.opened);
   document.body.classList.toggle('show-card', paper.opened && pc.o > 0.9);
 
@@ -245,6 +265,12 @@ canvas.addEventListener('pointerup', (e) => {
   if (onCard) controls.enabled = handedOver;
   if (!tap) return;
   if (openedAt === null) return open();
+  // 片头里点一下：直接跳到礼物特写
+  const film = tm().film;
+  if (film?.skipTo && clock.getElapsedTime() - openedAt < film.skipTo - 0.3) {
+    openedAt = clock.getElapsedTime() - film.skipTo;
+    return;
+  }
   // 纸卡出来后：没翻开就翻开；点在卡上不触发场景里的互动
   if (paper.presented && !paper.opened) return paper.open(clock.getElapsedTime());
   if (onCard) return;
@@ -258,7 +284,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (built.onTap) built.onTap(now);
   else if (tpl.tapBurst) sparks.burst(new THREE.Vector3(...tpl.tapBurst), { start: now, scale: 0.6, color: tm().burstColor || [2.6, 1.9, 0.8] });
 });
-const tm = () => tpl.timing;
+function tm() { return tpl.timing; }
 
 $('hint-btn').addEventListener('click', open);
 $('replay').addEventListener('click', replay);
@@ -454,4 +480,5 @@ window.__card = {
   setPhotos: async (list) => { CONFIG.photos = list; await refreshPhotos(); },
   next: () => { display.next(clock.getElapsedTime()); setTimeout(updateCounter, 400); },
   openPaper: () => paper.open(clock.getElapsedTime()),
+  setClock: (s) => { manualTime = s; },
 };
