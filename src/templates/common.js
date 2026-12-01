@@ -1,7 +1,7 @@
 // 模板之间共用的小部件：雪松、礼盒、灯笼、彩灯串
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { easeInOutCubic, easeOutBounce, easeOutCubic, seg, textTexture } from '../engine/util.js';
+import { easeOutBounce, easeOutCubic, seg, textTexture } from '../engine/util.js';
 import { M } from '../engine/materials.js';
 
 export const mat = {
@@ -100,8 +100,7 @@ export function makeGiftBox({ size = 2, color = 0xb3122b, ribbon, pattern = 'sta
   lid.add(top);
   lid.add(new THREE.Mesh(new RoundedBoxGeometry(BOX + 0.2, 0.19 * BOX, 0.16 * BOX, 2, 0.015), GOLD));
   lid.add(new THREE.Mesh(new RoundedBoxGeometry(0.16 * BOX, 0.19 * BOX, BOX + 0.2, 2, 0.015), GOLD));
-  const bow = makeBow(BOX, GOLD, 0.1 * BOX);
-  lid.add(bow);
+  lid.add(makeBow(BOX, GOLD, 0.1 * BOX));
   const LID_Y = BOX + 0.09 * BOX;
   lid.position.y = LID_Y;
   gift.add(lid);
@@ -109,42 +108,20 @@ export function makeGiftBox({ size = 2, color = 0xb3122b, ribbon, pattern = 'sta
   let t0 = null;
   return {
     group: gift,
-    /**
-     * 拆礼物的几个节拍：
-     * 0–0.45 蓄力（压扁、抖一下）→ 0.25–0.7 蝴蝶结松开收拢 → 0.5 盒盖被顶起、翻着跟头落到雪地上
-     * → 0.8 四面纸板向外倒下，像纸一样先弯再弹两下
-     */
-    update(T, now, opened, { lidFrom = 0.5, wallsFrom = 0.8, lidLand = [2.3, -1.1] } = {}) {
+    update(T, now, opened, { shakeEnd = 0.6, lidFrom = 0.55, wallsFrom = 0.85 } = {}) {
       // 先作为一个物件落稳：载入时从上方落下、轻轻一顿，然后安静地放着
       if (t0 === null) t0 = now;
       const drop = 1 - easeOutBounce(seg(now - t0, 0.2, 1.4));
-      const ant = seg(T, 0, 0.45);
-      const squash = T >= 0 && T < 0.6 ? Math.sin(ant * Math.PI) * 0.09 : 0;
-      const jiggle = T >= 0 && T < 0.6 ? Math.sin(T * 38) * 0.035 * (1 - T / 0.6) : 0;
-      gift.rotation.set(0, -0.35 + drop * 0.4, jiggle);
+      const shake = T >= 0 && T < shakeEnd ? Math.sin(T * 42) * 0.06 * (1 - T / shakeEnd) : 0;
+      gift.rotation.set(0, -0.35 + drop * 0.4, shake);
       gift.position.y = drop * 3.2;
-      gift.scale.set(1 + squash * 0.5, 1 - squash, 1 + squash * 0.5);
-      // 蝴蝶结：两只耳朵收拢、扭一下、缩没
-      const pb = seg(T, 0.25, 0.7);
-      bow.scale.setScalar(Math.max(0.001, 1 - easeOutCubic(pb)));
-      bow.rotation.y = pb * 2.2;
-      bow.position.y = 0.1 * BOX + pb * 0.25;
-      // 盒盖：被顶起（拉长一下），翻着跟头抛物线落到旁边，落地弹两下
-      const u = seg(T, lidFrom, lidFrom + 1.05);
-      const ue = easeInOutCubic(u);
-      const pop = T >= lidFrom && T < lidFrom + 0.25 ? Math.sin(seg(T, lidFrom, lidFrom + 0.25) * Math.PI) * 0.12 : 0;
-      const after = Math.max(0, T - (lidFrom + 1.05));
-      const bounce = u >= 1 ? Math.abs(Math.sin(after * 9)) * 0.35 * Math.exp(-after * 5) : 0;
-      const landY = 0.09 * BOX;
-      lid.position.set(lidLand[0] * ue, THREE.MathUtils.lerp(LID_Y, landY, ue) + Math.sin(u * Math.PI) * 2.6 + bounce, lidLand[1] * ue);
-      lid.rotation.set(ue * Math.PI * 2 + (u >= 1 ? Math.sin(after * 9) * 0.08 * Math.exp(-after * 5) : 0), ue * 1.1, -ue * 0.3 + (u > 0 && u < 1 ? Math.sin(u * Math.PI) * 0.4 : 0));
-      lid.scale.set(1 - pop * 0.4, 1 + pop, 1 - pop * 0.4);
-      lid.visible = true;
-      // 四面纸板：错开一点时间倒下，过冲后弹回
-      walls.forEach((h, i) => {
-        const w = seg(T, wallsFrom + i * 0.06, wallsFrom + i * 0.06 + 0.95);
-        h.rotation.x = easeOutBounce(w) * Math.PI * 0.5;
-      });
+      const pl = easeOutCubic(seg(T, lidFrom, lidFrom + 1.25));
+      lid.position.set(pl * 2.2, LID_Y + pl * 5.5, -pl * 1.2);
+      lid.rotation.set(pl * 1.4, pl * 2.5, pl * 0.7);
+      lid.scale.setScalar(1 - seg(T, lidFrom + 0.75, lidFrom + 1.25) + 0.0001);
+      lid.visible = lid.scale.x > 0.01;
+      const pw = easeOutBounce(seg(T, wallsFrom, wallsFrom + 0.9));
+      walls.forEach((h) => (h.rotation.x = pw * Math.PI * 0.5));
     },
   };
 }
