@@ -466,7 +466,7 @@ export function createPaperCard(stage) {
   // 镜头里的取景：卡片居中，合上时大一些，打开后缩到能放下上下两页
   const tmp = new THREE.Vector3();
   function layout(open) {
-    const vh = 2 * DIST * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    const vh = 2 * (state.style.dist || DIST) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
     const vw = vh * camera.aspect;
     const { ox, oy } = stage.centerOffset();
     // 打开后不缩小：封面翻上去露出一角，祝福那一页留在画面中间，字要读得清
@@ -515,7 +515,7 @@ export function createPaperCard(stage) {
       const o = state.openAt === null ? 0 : easeInOutCubic(seg(now - state.openAt, 0, 1.6));
       root.visible = p > 0.001;
       const L = layout(o);
-      root.position.set(L.x, L.y - (1 - p) * L.vh * 0.9, -DIST);
+      root.position.set(L.x, L.y - (1 - p) * L.vh * 0.9, -(state.style.dist || DIST));
       root.scale.setScalar(L.s);
       // 升起时从后仰到立正，带一点点回弹；之后缓慢地呼吸，让烫金偶尔扫到光
       const d = state.drag;

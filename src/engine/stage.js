@@ -417,6 +417,7 @@ export function createStage(canvas) {
     controls.minAzimuthAngle = look.azimuth ? look.azimuth[0] : -Infinity;
     controls.maxAzimuthAngle = look.azimuth ? look.azimuth[1] : Infinity;
 
+    camera.fov = look.fov ?? 42;
     Object.assign(view.frame, { halfW: 3.4, halfH: 4.1, closeHalfW: 2.7, closeHalfH: 2.4 }, look.frame || {});
     view.target.set(0, look.target ?? 2.7, 0);
     view.closeTarget.set(0, look.closeTarget ?? 1.2, 0);

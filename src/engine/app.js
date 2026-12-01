@@ -15,11 +15,14 @@ const $ = (id) => document.getElementById(id);
 // ---------- 配置：默认值 < window.CARD_CONFIG < 链接参数 ----------
 const params = new URLSearchParams(location.search);
 // editable：预览版（换模板、改内容、海报）；sender：发件人页（只能生成海报）；autoplay：载入后自动拆开（工作台里的预览）
-const CONFIG = Object.assign({ to: '亲爱的你', from: '一个惦记你的人', message: '', photos: [], template: '', editable: false, sender: false, autoplay: false, ctaUrl: '', shareUrl: '', shareTitle: '' }, window.CARD_CONFIG || {});
+const CONFIG = Object.assign({ to: '亲爱的你', from: '一个惦记你的人', message: '', photos: [], options: {}, template: '', editable: false, sender: false, autoplay: false, ctaUrl: '', shareUrl: '', shareTitle: '' }, window.CARD_CONFIG || {});
 ['to', 'from', 'message'].forEach((k) => params.get(k) && (CONFIG[k] = params.get(k)));
 if (params.get('photos')) CONFIG.photos = params.get('photos').split(',').filter(Boolean);
 else if (params.get('photo')) CONFIG.photos = [params.get('photo')];
 CONFIG.photos = CONFIG.photos.slice(0, MAX_PHOTOS);
+// 模板自己的选项（比如窗前落星的窗台物件）：链接参数 sill=mug
+CONFIG.options = { ...(CONFIG.options || {}) };
+['sill'].forEach((k) => params.get(k) && (CONFIG.options[k] = params.get(k)));
 const hashId = location.hash.replace('#', '');
 let tplId = [CONFIG.template, params.get('t'), hashId].find((id) => id && TEMPLATES.some((t) => t.id === id)) || TEMPLATES[0].id;
 let messageEdited = !!CONFIG.message;
@@ -47,7 +50,7 @@ async function loadTemplate(id) {
   sparks.clear();
   weather = createWeather(group, tpl.weather || 'snow');
   display = createPhotoDisplay(group, clipGold);
-  built = tpl.build({ THREE, group, stage, rand: makeRand(tpl.seed || 20261225), sparks, music });
+  built = tpl.build({ THREE, group, stage, rand: makeRand(tpl.seed || 20261225), sparks, music, card: CONFIG });
   applyPalette();
   paper.setStyle(tpl.festival, tpl.texts, tpl.paper);
   renderText();
@@ -104,7 +107,7 @@ function renderText() {
 let photoImg = null, photoSrc = null;
 function updatePaper() {
   const src = CONFIG.photos[0] || null;
-  const draw = () => paper.setContent({ to: CONFIG.to, from: CONFIG.from, message: CONFIG.message, photo: photoImg });
+  const draw = () => { paper.setContent({ to: CONFIG.to, from: CONFIG.from, message: CONFIG.message, photo: photoImg }); built?.onCard?.(CONFIG); };
   if (src === photoSrc) return draw();
   photoSrc = src;
   photoImg = null;
@@ -167,7 +170,7 @@ function frame() {
   // 镜头
   if (!handedOver) {
     let target;
-    if (tm.camera && t !== null) {
+    if (tm.camera && (t !== null || tm.cameraIdle)) {
       // 模板自己设计的运镜：返回 { pc, orbit, elev, dist }
       const c = tm.camera(T);
       target = c.pos ? stage.lookFrom(c.pos, c.look) : stage.placeCamera(c.pc, c.orbit ?? 0, c.elev ?? null, c.dist ?? 1);
@@ -326,6 +329,16 @@ if (CONFIG.editable || CONFIG.sender) {
     f.message.value = CONFIG.message;
     f.photo.value = '';
     pendingPhotos = null;
+    // 模板选项（只支持一个，比如窗台物件）
+    const opt = (tpl.options || [])[0];
+    $('f-opt-wrap').hidden = !opt;
+    if (opt) {
+      $('f-opt-label').textContent = opt.label;
+      const sel = $('f-opt');
+      sel.innerHTML = '';
+      opt.choices.forEach((c) => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; sel.appendChild(o); });
+      sel.value = CONFIG.options[opt.key] || opt.default || opt.choices[0].id;
+    }
     $('f-photo-note').textContent = CONFIG.photos.length ? `当前 ${CONFIG.photos.length} 张照片` : '最多 9 张，可一次多选';
     panel.hidden = !panel.hidden;
   });
@@ -342,6 +355,8 @@ if (CONFIG.editable || CONFIG.sender) {
     const m = f.message.value.trim();
     if (m && m !== CONFIG.message) { CONFIG.message = m; messageEdited = true; }
     if (pendingPhotos) CONFIG.photos = pendingPhotos;
+    const opt = (tpl.options || [])[0];
+    if (opt) CONFIG.options[opt.key] = $('f-opt').value;
     renderText();
     panel.hidden = true;
     display.reset();
@@ -441,6 +456,7 @@ function shareUrl() {
   u.searchParams.set('t', tplId);
   u.searchParams.set('to', CONFIG.to);
   u.searchParams.set('from', CONFIG.from);
+  Object.entries(CONFIG.options || {}).forEach(([k, v]) => v && u.searchParams.set(k, v));
   return u.toString();
 }
 

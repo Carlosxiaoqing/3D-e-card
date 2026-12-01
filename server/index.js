@@ -52,7 +52,7 @@ const links = (req, card) => ({
 const publicCard = (req, card) => ({
   id: card.id, status: card.status, festival: card.festival, template: card.template,
   to: card.to, from: card.from, desc: card.desc, message: card.message, messages: card.messages,
-  photos: card.photos, ownerKey: card.ownerKey, links: links(req, card), aiSource: card.aiSource, createdAt: card.createdAt,
+  photos: card.photos, options: card.options || {}, ownerKey: card.ownerKey, links: links(req, card), aiSource: card.aiSource, createdAt: card.createdAt,
 });
 
 // ---------- 页面 ----------
@@ -74,6 +74,7 @@ app.get('/c/:id', async (req, res) => {
     from: card.from,
     message: card.message,
     photos: card.photos,
+    options: card.options || {},
     shareUrl: `${baseUrl(req)}/c/${card.id}`,
     shareTitle: title,
     ctaUrl: CTA_URL,
@@ -137,6 +138,15 @@ app.patch('/api/cards/:id', async (req, res) => {
   if (typeof b.message === 'string' && b.message.trim()) card.message = clip(b.message, 120);
   if (typeof b.to === 'string' && b.to.trim()) card.to = clip(b.to, 16);
   if (typeof b.from === 'string' && b.from.trim()) card.from = clip(b.from, 16);
+  // 模板选项（比如窗台物件）：只接受模板声明过的键和值
+  if (b.options && typeof b.options === 'object') {
+    const tpl = META.templates.find((t) => t.id === card.template);
+    card.options = { ...(card.options || {}) };
+    (tpl?.options || []).forEach((o) => {
+      const v = b.options[o.key];
+      if (typeof v === 'string' && o.choices.some((c) => c.id === v)) card.options[o.key] = v;
+    });
+  }
   if (Array.isArray(b.photoOrder) && b.photoOrder.length === card.photos.length && b.photoOrder.every((p) => card.photos.includes(p))) card.photos = b.photoOrder;
   await saveCard(card);
   res.json({ card: publicCard(req, card) });

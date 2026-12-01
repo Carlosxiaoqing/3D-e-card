@@ -122,6 +122,7 @@
           <div id="tpls" class="tpl-grid"></div>
           <details><summary>看看其他场景的模板</summary><div id="tpls-more" class="tpl-grid" style="margin-top:8px"></div></details>
         </div>
+        <div id="tpl-opts" class="stack" hidden></div>
         <div class="stack">
           <div class="row" style="justify-content:space-between"><span class="muted">祝福语</span><button id="rewrite" class="btn ghost" type="button">换一批</button></div>
           <div id="msgs" class="msg-list" role="radiogroup" aria-label="祝福语"></div>
@@ -285,6 +286,7 @@ function showStep2() {
   $('step3').hidden = true;
   $('tpls').innerHTML = ''; $('tpls-more').innerHTML = '';
   META.templates.forEach((t) => (t.festival === card.festival ? $('tpls') : $('tpls-more')).appendChild(tplButton(t)));
+  renderOptions();
   $('msgs').innerHTML = '';
   card.messages.forEach((m, i) => {
     const l = document.createElement('label'); l.className = 'msg';
@@ -297,6 +299,31 @@ function showStep2() {
   $('ai-state').textContent = card.aiSource === 'ai' ? '祝福语由 AI 根据你的描述写成' : '祝福语来自内置文案库（AI 未开启）';
   reloadPreview();
   $('step2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+/** 模板自己的选项（窗前落星：窗台上放什么） */
+function renderOptions() {
+  const box = $('tpl-opts');
+  const opts = META.templates.find((t) => t.id === card.template)?.options || [];
+  box.hidden = !opts.length;
+  box.innerHTML = '';
+  opts.forEach((o) => {
+    const l = document.createElement('label');
+    l.textContent = o.label;
+    const sel = document.createElement('select');
+    o.choices.forEach((c) => {
+      const op = document.createElement('option');
+      op.value = c.id; op.textContent = c.name;
+      sel.appendChild(op);
+    });
+    sel.value = (card.options || {})[o.key] || o.default || o.choices[0].id;
+    sel.addEventListener('change', async () => {
+      const r = await api(`/api/cards/${card.id}`, { method: 'PATCH', json: { ownerKey: card.ownerKey, options: { ...(card.options || {}), [o.key]: sel.value } } });
+      card = r.card;
+      reloadPreview();
+    });
+    l.appendChild(sel);
+    box.appendChild(l);
+  });
 }
 function reloadPreview() {
   $('phone-empty').hidden = true;
