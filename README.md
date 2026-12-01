@@ -9,6 +9,7 @@
 | 圣诞节 | `xmas-tree` | 圣诞夜礼盒 | 礼盒拆开，长出圣诞树，彩灯逐个亮起 |
 | 圣诞节 | `xmas-globe` | 水晶球小镇 | 摇水晶球，雪落在亮灯的小镇上 |
 | 圣诞节 | `xmas-snowman` | 堆个雪人 | 雪球滚到一起堆成雪人，戴帽子、围围巾、招手 |
+| 圣诞节 | `xmas-star` | 窗前落星 | 25 秒三幕短片：树顶小星星打喷嚏掉进雪里，一路蹦到收卡人窗前敲窗，被捧进屋放上小圣诞树，照亮写着名字的卡片。窗台物件可选（`sill=mug/plant/books/frame/none`） |
 | 春节 | `spring-hongbao` | 拆红包 | 撕开福字封口，照片从红包里升起，小红包飘落 |
 | 春节 | `spring-lanterns` | 灯笼夜 | 灯笼从中间依次点亮，孔明灯升空，烟花 |
 | 春节 | `spring-door` | 福到家门 | 推开贴着倒福和对联的大红门，院里梅花开了 |
@@ -55,6 +56,16 @@ npm run dev     # 构建后在 http://localhost:8080/preview-full.html 打开（
 cp .env.example .env   # 填 ADMIN_TOKEN 等
 npm run serve   # 构建并启动定制服务，打开 http://localhost:8080/make
 ```
+
+## 模板样片（不用建卡，任何人都能打开）
+
+服务跑起来后，`https://你的域名/demo/模板id` 直接打开某个模板，适合发给客户看效果：
+
+```
+/demo/xmas-star?to=小雨&from=阿哲&sill=frame
+```
+
+可带 `to`、`from`、`message`，以及模板自己的选项（如窗前落星的 `sill=mug|plant|books|frame|none`）。
 
 ## 链接参数（正式版）
 

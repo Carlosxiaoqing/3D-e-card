@@ -50,7 +50,7 @@ await writeFile(join(out, 'card.html'), full.replace(page(null), () => page(null
 
 // 模板清单：在 Node 里打包执行一次模板文件，只取纯数据字段
 const meta = await build({
-  stdin: { contents: "import { TEMPLATES, FESTIVALS } from './src/templates/index.js'; export default { festivals: FESTIVALS, templates: TEMPLATES.map((t) => ({ id: t.id, festival: t.festival, name: t.name, blurb: t.blurb, defaultMessage: t.texts.defaultMessage, giftWord: t.texts.giftWord })) };", resolveDir: root },
+  stdin: { contents: "import { TEMPLATES, FESTIVALS } from './src/templates/index.js'; export default { festivals: FESTIVALS, templates: TEMPLATES.map((t) => ({ id: t.id, festival: t.festival, name: t.name, blurb: t.blurb, defaultMessage: t.texts.defaultMessage, giftWord: t.texts.giftWord, options: t.options || [] })) };", resolveDir: root },
   bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
 });
 const metaPath = join(out, '.meta.mjs');

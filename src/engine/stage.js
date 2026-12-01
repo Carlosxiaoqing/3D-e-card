@@ -27,11 +27,12 @@ const GradeShader = {
     quadA: { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] }, // 纸卡两页在屏幕上的四边形
     quadB: { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] },
     depthMix: { value: 0 },     // 纸卡出场时：纸卡以外全部虚化
+    fade: { value: 0 },         // 转场时压黑
     dim: { value: 0 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform vec2 quadA[4]; uniform vec2 quadB[4]; uniform float depthMix, dim;
+    uniform sampler2D tDiffuse; uniform vec2 quadA[4]; uniform vec2 quadB[4]; uniform float depthMix, dim, fade;
     uniform float time, vignette, grain, aberration, focus, focusWidth, blur;
     float cross2(vec2 a, vec2 b){ return a.x * b.y - a.y * b.x; }
     // 点到凸四边形的"内部程度"：边缘留一点羽化
@@ -89,6 +90,7 @@ const GradeShader = {
       c = c * c * (3.0 - 2.0 * c) * 0.18 + c * 0.82;  // 轻微 S 曲线
       c *= 1.0 - vignette * smoothstep(0.25, 0.85, edge * 1.25);
       c += (hash(vUv * res + fract(time) * 91.7) - 0.5) * grain;
+      c *= 1.0 - fade;
       gl_FragColor = vec4(c, 1.0);
     }`,
 };
@@ -360,14 +362,24 @@ export function createStage(canvas) {
   const CAM_DIR = new THREE.Vector3(0, 0.28, 1).normalize();
   const Y = new THREE.Vector3(0, 1, 0);
   /** pc：0 = 近景看礼物，1 = 全景；orbit：绕 y 轴转多少弧度 */
-  function placeCamera(pc, orbit = 0) {
-    const dist = THREE.MathUtils.lerp(view.closeDist, view.dist, pc);
+  function placeCamera(pc, orbit = 0, elev = null, distK = 1) {
+    const dist = THREE.MathUtils.lerp(view.closeDist, view.dist, pc) * distK;
     const target = new THREE.Vector3().lerpVectors(view.closeTarget, view.target, pc);
-    const dir = CAM_DIR.clone().applyAxisAngle(Y, orbit);
+    const dir = (elev === null ? CAM_DIR.clone() : new THREE.Vector3(0, elev, 1).normalize()).applyAxisAngle(Y, orbit);
     camera.position.copy(target).addScaledVector(dir, dist);
     camera.lookAt(target);
     view.pc = pc;
     applyViewOffset(pc);
+    return target;
+  }
+
+  /** 分镜用：直接给机位和看向的点（不做取景偏移） */
+  function lookFrom(pos, look) {
+    camera.position.set(...pos);
+    const target = new THREE.Vector3(...look);
+    camera.lookAt(target);
+    view.pc = 0;
+    applyViewOffset(0);
     return target;
   }
 
@@ -405,6 +417,7 @@ export function createStage(canvas) {
     controls.minAzimuthAngle = look.azimuth ? look.azimuth[0] : -Infinity;
     controls.maxAzimuthAngle = look.azimuth ? look.azimuth[1] : Infinity;
 
+    camera.fov = look.fov ?? 42;
     Object.assign(view.frame, { halfW: 3.4, halfH: 4.1, closeHalfW: 2.7, closeHalfH: 2.4 }, look.frame || {});
     view.target.set(0, look.target ?? 2.7, 0);
     view.closeTarget.set(0, look.closeTarget ?? 1.2, 0);
@@ -420,7 +433,7 @@ export function createStage(canvas) {
 
   return {
     THREE, renderer, scene, world, camera, controls, composer, bloom, grade, bokeh, view, cardLight,
-    resize, placeCamera, setLook, snapshot, wide, tick, render,
+    resize, placeCamera, lookFrom, setLook, snapshot, wide, tick, render,
     /** 镜头偏移后，画面中心在相机坐标里的位置（给纸卡居中用） */
     centerOffset() {
       const ox = wide() ? 0.17 * view.pc : 0;

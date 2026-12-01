@@ -20,10 +20,13 @@ export function freq(name) {
  * }
  */
 export function createMusic() {
-  let ctx = null, master = null, timer = null, nextLoopAt = 0, song = null;
-  const api = { playing: false, start, stop, setSong, chime };
+  let ctx = null, master = null, bedGain = null, timer = null, nextLoopAt = 0, song = null;
+  let bedLevel = 1, windLevel = 0, wind = null;
+  const api = { playing: false, start, stop, setSong, chime, sfx, bed, wind: setWind };
+  // 旋律和低音走 bedGain（模板可以把它压下去），音效直接进 master
+  const out = () => bedGain || master;
 
-  function bell(t, f, gain) {
+  function bell(t, f, gain, dest) {
     const car = ctx.createOscillator(), mod = ctx.createOscillator(), modGain = ctx.createGain(), amp = ctx.createGain();
     car.frequency.value = f;
     mod.frequency.value = f * 3.5;
@@ -33,11 +36,11 @@ export function createMusic() {
     amp.gain.setValueAtTime(0.0001, t);
     amp.gain.exponentialRampToValueAtTime(gain, t + 0.01);
     amp.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
-    car.connect(amp).connect(master);
+    car.connect(amp).connect(dest || out());
     car.start(t); mod.start(t);
     car.stop(t + 1.5); mod.stop(t + 1.5);
   }
-  function pluck(t, f, gain) {
+  function pluck(t, f, gain, dest) {
     // 类似古筝/琵琶：三角波 + 快速衰减 + 起音时轻微滑音
     const o = ctx.createOscillator(), o2 = ctx.createOscillator(), amp = ctx.createGain(), lp = ctx.createBiquadFilter();
     o.type = 'triangle';
@@ -52,7 +55,7 @@ export function createMusic() {
     g2.gain.value = 0.25;
     o.connect(lp);
     o2.connect(g2).connect(lp);
-    lp.connect(amp).connect(master);
+    lp.connect(amp).connect(dest || out());
     amp.gain.setValueAtTime(0.0001, t);
     amp.gain.exponentialRampToValueAtTime(gain * 1.3, t + 0.005);
     amp.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
@@ -70,7 +73,7 @@ export function createMusic() {
     amp.gain.exponentialRampToValueAtTime(gain, t + 0.06);
     amp.gain.setValueAtTime(gain, t + Math.max(0.07, dur * 0.8));
     amp.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.15);
-    o.connect(amp).connect(master);
+    o.connect(amp).connect(out());
     o.start(t); vib.start(t);
     o.stop(t + dur + 0.2); vib.stop(t + dur + 0.2);
   }
@@ -81,10 +84,10 @@ export function createMusic() {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(0.11, t + 0.05);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(master);
+    o.connect(g).connect(out());
     o.start(t); o.stop(t + dur + 0.05);
   }
-  function noise(t, len, hpFreq, gain) {
+  function noise(t, len, hpFreq, gain, dest) {
     const n = Math.floor(ctx.sampleRate * len);
     const buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
@@ -93,7 +96,7 @@ export function createMusic() {
     hp.type = 'highpass';
     hp.frequency.value = hpFreq;
     g.gain.value = gain;
-    src.connect(hp).connect(g).connect(master);
+    src.connect(hp).connect(g).connect(dest || out());
     src.start(t);
   }
   function drum(t, accent) {
@@ -132,6 +135,9 @@ export function createMusic() {
   }
   function setSong(s) {
     song = s;
+    bedLevel = 1;
+    windLevel = 0;
+    if (wind) { wind.src.stop(); wind = null; }
     if (api.playing) { stop(); start(); }
   }
   function start() {
@@ -144,6 +150,11 @@ export function createMusic() {
     master.connect(ctx.destination);
     master.gain.setValueAtTime(0.0001, ctx.currentTime);
     master.gain.exponentialRampToValueAtTime(0.9, ctx.currentTime + 0.4);
+    bedGain = ctx.createGain();
+    bedGain.gain.value = bedLevel;
+    bedGain.connect(master);
+    if (wind) { wind.src.stop(); wind = null; }
+    if (windLevel > 0) startWind();
     nextLoopAt = ctx.currentTime + 0.1;
     clearInterval(timer);
     timer = setInterval(tick, 500);
@@ -155,8 +166,78 @@ export function createMusic() {
     const old = master;
     old.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
     clearInterval(timer);
-    setTimeout(() => old.disconnect(), 400);
+    const w = wind;
+    wind = null;
+    setTimeout(() => { old.disconnect(); w?.src.stop(); }, 400);
     api.playing = false;
+  }
+  /** 旋律音量（0–1），模板用来"让音乐停半拍" */
+  function bed(k, tc = 0.06) {
+    if (Math.abs(k - bedLevel) < 0.01) return;
+    bedLevel = k;
+    if (ctx && bedGain) bedGain.gain.setTargetAtTime(Math.max(0.0001, k), ctx.currentTime, tc);
+  }
+  /** 风声：循环的带通噪声，k 为音量 */
+  function startWind() {
+    const n = ctx.sampleRate * 4;
+    const buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < n; i++) { b = b * 0.985 + (Math.random() * 2 - 1) * 0.15; d[i] = b; }
+    const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+    src.buffer = buf;
+    src.loop = true;
+    bp.type = 'bandpass';
+    bp.frequency.value = 520;
+    bp.Q.value = 0.7;
+    lfo.frequency.value = 0.13;
+    lg.gain.value = 260;
+    lfo.connect(lg).connect(bp.frequency);
+    g.gain.value = 0.0001;
+    src.connect(bp).connect(g).connect(master);
+    src.start();
+    lfo.start();
+    src.onended = () => lfo.stop();
+    wind = { src, g };
+    wind.g.gain.setTargetAtTime(windLevel * 0.9, ctx.currentTime, 0.6);
+  }
+  function setWind(k) {
+    if (Math.abs(k - windLevel) < 0.01) return;
+    windLevel = k;
+    if (!ctx || !api.playing) return;
+    if (!wind && k > 0) startWind();
+    else if (wind) wind.g.gain.setTargetAtTime(Math.max(0.0001, k * 0.9), ctx.currentTime, 0.5);
+  }
+  /** 一次性音效：poof 落雪、pluck 拨弦、knock 敲玻璃、bell 铃音 */
+  function sfx(kind, note = 'C5', gain = 1) {
+    if (!ctx || !api.playing) return;
+    const t = ctx.currentTime + 0.01;
+    if (kind === 'poof') {
+      noise(t, 0.35, 180, 0.22 * gain, master);
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.setValueAtTime(140, t);
+      o.frequency.exponentialRampToValueAtTime(55, t + 0.2);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.25 * gain, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.3);
+    } else if (kind === 'pluck') pluck(t, freq(note), 0.2 * gain, master);
+    else if (kind === 'knock') {
+      // 玻璃上轻轻一敲：很短的高频 + 一点木头的闷声
+      [2350, 3420].forEach((f, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime((i ? 0.05 : 0.09) * gain, t + 0.002);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+        o.connect(g).connect(master);
+        o.start(t); o.stop(t + 0.1);
+      });
+      noise(t, 0.04, 1500, 0.12 * gain, master);
+    } else if (kind === 'bell') {
+      bell(t, freq(note), 0.22 * gain, master);
+      bell(t + 0.002, freq(note) * 2, 0.06 * gain, master);
+    }
   }
   /** 单独敲一下钟（新年时钟用） */
   function chime(n = 'C5') {
@@ -233,6 +314,21 @@ export const SONGS = {
       ['D5', 1], ['F5', 1], ['E5', 1], ['D5', 1], ['C5', 4],
     ],
     bass: ['C3', 'E3', 'F3', 'G3', 'C3', 'E3', 'G3', 'C3'],
+  },
+  // 原创八音盒小调（窗前落星）：慢 3/4 拍，像夜里的雪
+  starlight: {
+    beat: 0.42, barBeats: 3, timbre: 'bell', perc: 'none',
+    melody: [
+      ['E5', 1], ['G5', 1], ['A5', 1], ['G5', 2], ['E5', 1],
+      ['D5', 1], ['E5', 1], ['G5', 1], ['C5', 3],
+      ['A4', 1], ['C5', 1], ['D5', 1], ['E5', 2], ['G5', 1],
+      ['D5', 1], ['C5', 1], ['D5', 1], ['E5', 3],
+      ['E5', 1], ['G5', 1], ['A5', 1], ['C6', 2], ['A5', 1],
+      ['G5', 1], ['E5', 1], ['D5', 1], ['E5', 3],
+      ['A4', 1], ['C5', 1], ['E5', 1], ['D5', 2], ['G4', 1],
+      ['C5', 3], ['-', 3],
+    ],
+    bass: ['C3', 'G2', 'A2', 'G2', 'C3', 'C3', 'F2', 'C3'],
   },
   // 《Happy Birthday》（旋律已进入公有领域）
   birthday: {
